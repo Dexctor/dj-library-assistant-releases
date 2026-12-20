@@ -4,6 +4,24 @@ import { command } from "../api";
 import type { Entry, Playlist, Wanted } from "../types";
 import { Button } from "./ui/button";
 type Suggestion = Wanted & { id: string; detail: string };
+type Draft = { name: string; items: Wanted[] };
+
+const draftKey = (id?: number) => `djla-draft-${id ?? "new"}`;
+function readDraft(id?: number): Draft | null {
+  try {
+    const d = JSON.parse(localStorage.getItem(draftKey(id)) || "null");
+    return d && typeof d.name === "string" && Array.isArray(d.items) ? d : null;
+  } catch {
+    return null;
+  }
+}
+export function clearDraft(id?: number) {
+  try {
+    localStorage.removeItem(draftKey(id));
+  } catch {
+    /* brouillon facultatif */
+  }
+}
 
 export function WishlistComposer({
   playlist,
@@ -16,9 +34,9 @@ export function WishlistComposer({
   onSaved: (id: number) => Promise<void>;
   onCancel: () => void;
 }) {
-  const [name, setName] = useState(playlist?.name || "Mon prochain set");
-  const [items, setItems] = useState<Wanted[]>(
-    playlist
+  const [saved] = useState<Draft>(() => ({
+    name: playlist?.name || "Mon prochain set",
+    items: playlist
       ? entries.map(({ artist, title, duration, isrc, path }) => ({
           artist,
           title,
@@ -27,7 +45,26 @@ export function WishlistComposer({
           path,
         }))
       : [],
-  );
+  }));
+  const [draft] = useState(() => readDraft(playlist?.id));
+  const [name, setName] = useState((draft ?? saved).name);
+  const [items, setItems] = useState<Wanted[]>((draft ?? saved).items);
+  const changed = name !== saved.name || items !== saved.items;
+  // Chaque modification est gardée : changer d'écran ou fermer l'app ne perd rien.
+  useEffect(() => {
+    if (!changed) {
+      clearDraft(playlist?.id);
+      return;
+    }
+    try {
+      localStorage.setItem(
+        draftKey(playlist?.id),
+        JSON.stringify({ name, items }),
+      );
+    } catch {
+      /* brouillon facultatif */
+    }
+  }, [name, items, changed, playlist?.id]);
   const [artist, setArtist] = useState("");
   const [title, setTitle] = useState("");
   const [busy, setBusy] = useState(false);
@@ -147,6 +184,7 @@ export function WishlistComposer({
         name,
         wanted: items,
       });
+      clearDraft(playlist?.id);
       await onSaved(r.playlist_id);
     } catch (e) {
       setError(String(e));
@@ -159,15 +197,7 @@ export function WishlistComposer({
       className="inline-panel wishlist-composer"
       aria-label="Créer ma playlist de souhaits"
     >
-      <h2>
-        {playlist
-          ? "Modifier les titres souhaités"
-          : "Créez votre playlist, sans fichiers"}
-      </h2>
-      <p className="muted">
-        Ajoutez les artistes et les titres que vous voulez jouer. Vous les
-        chercherez sur Soulseek à l’étape suivante.
-      </p>
+      <h2>{playlist ? "Modifier les titres" : "Nouvelle playlist"}</h2>
       {error && (
         <div className="alert" role="alert">
           {error}
@@ -398,9 +428,24 @@ export function WishlistComposer({
         </p>
       )}
       <div className="dialog-actions">
-        <span className="muted">{items.length} titre(s) souhaité(s)</span>
+        <span className="muted">
+          {items.length} titre(s)
+          {changed && " · brouillon gardé automatiquement"}
+        </span>
+        {changed && (
+          <Button
+            variant="ghost"
+            disabled={busy}
+            onClick={() => {
+              setName(saved.name);
+              setItems(saved.items);
+            }}
+          >
+            {playlist ? "Annuler mes modifications" : "Vider le brouillon"}
+          </Button>
+        )}
         <Button disabled={busy} onClick={onCancel}>
-          Annuler
+          Fermer
         </Button>
         <Button
           variant="default"

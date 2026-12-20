@@ -1,7 +1,8 @@
 //! Import direct des playlists Spotify (OAuth PKCE, lecture seule, sans secret).
 //!
-//! Le Client ID (public) est lu à la compilation dans `spotify-client-id.txt`.
-//! Le jeton d'accès reste en mémoire : il n'est jamais écrit sur le disque.
+//! Le Client ID (public) vient du profil, sinon de `spotify-client-id.txt` (compilation).
+//! Le jeton d'accès reste en mémoire ; celui de renouvellement est confié au
+//! Gestionnaire d'identification Windows par `account.rs`.
 
 use crate::models::{AppResult, Wanted};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
@@ -28,6 +29,8 @@ const LOGIN_TIMEOUT: Duration = Duration::from_secs(180);
 pub struct Session {
     token: String,
     expires: Instant,
+    /// Permet de rester connecté au prochain lancement.
+    pub refresh: Option<String>,
 }
 impl Session {
     pub fn valid(&self) -> bool {
@@ -42,9 +45,11 @@ pub struct SpotifyPlaylist {
     pub readable: bool,
 }
 
-pub fn client_id() -> Option<&'static str> {
-    let id = include_str!("../spotify-client-id.txt").trim();
-    (!id.is_empty()).then_some(id)
+pub fn client_id(own: &str) -> Option<String> {
+    [own, include_str!("../spotify-client-id.txt").trim()]
+        .into_iter()
+        .find(|id| !id.is_empty())
+        .map(String::from)
 }
 fn random() -> AppResult<String> {
     let mut bytes = [0u8; 32];
@@ -127,8 +132,12 @@ fn wait_code(
 }
 
 /// Ouvre Spotify dans le navigateur et attend l'accord de l'utilisateur.
-pub async fn login(force: bool, attempt: u64, current: Arc<AtomicU64>) -> AppResult<Session> {
-    let client = client_id().ok_or("L’import Spotify n’est pas configuré dans cette version.")?;
+pub async fn login(
+    client: &str,
+    force: bool,
+    attempt: u64,
+    current: Arc<AtomicU64>,
+) -> AppResult<Session> {
     // Avec PKCE, Spotify accepte n'importe quel port local si 8765 est occupé.
     let listener = TcpListener::bind(("127.0.0.1", PORT))
         .or_else(|_| TcpListener::bind(("127.0.0.1", 0)))
@@ -158,17 +167,32 @@ pub async fn login(force: bool, attempt: u64, current: Arc<AtomicU64>) -> AppRes
     .await
     .map_err(|e| e.to_string())??;
 
-    let form = Url::parse_with_params(
-        "http://localhost",
-        [
-            ("grant_type", "authorization_code"),
-            ("code", &code),
-            ("redirect_uri", &redirect),
-            ("client_id", client),
-            ("code_verifier", &verifier),
-        ],
-    )
-    .map_err(|e| e.to_string())?;
+    request_token(&[
+        ("grant_type", "authorization_code"),
+        ("code", &code),
+        ("redirect_uri", &redirect),
+        ("client_id", client),
+        ("code_verifier", &verifier),
+    ])
+    .await?
+    .ok_or_else(|| "Spotify a refusé la connexion. Vérifiez le Client ID.".into())
+}
+/// Reprend une connexion mémorisée. None = autorisation retirée ou périmée.
+pub async fn resume(client: &str, refresh: &str) -> AppResult<Option<Session>> {
+    let session = request_token(&[
+        ("grant_type", "refresh_token"),
+        ("refresh_token", refresh),
+        ("client_id", client),
+    ])
+    .await?;
+    Ok(session.map(|mut s| {
+        // Spotify ne renvoie pas toujours un nouveau jeton : l'ancien reste alors valable.
+        s.refresh.get_or_insert_with(|| refresh.into());
+        s
+    }))
+}
+async fn request_token(params: &[(&str, &str)]) -> AppResult<Option<Session>> {
+    let form = Url::parse_with_params("http://localhost", params).map_err(|e| e.to_string())?;
     let r = http()?
         .post("https://accounts.spotify.com/api/token")
         .header("Content-Type", "application/x-www-form-urlencoded")
@@ -176,13 +200,22 @@ pub async fn login(force: bool, attempt: u64, current: Arc<AtomicU64>) -> AppRes
         .send()
         .await
         .map_err(|_| "Pas de connexion à Spotify.".to_string())?;
+    if matches!(r.status().as_u16(), 400 | 401) {
+        return Ok(None);
+    }
     if !r.status().is_success() {
-        return Err(format!("Spotify a refusé la connexion ({}).", r.status()));
+        return Err(format!(
+            "Spotify ne répond pas correctement ({}).",
+            r.status()
+        ));
     }
     let v: Value = r
         .json()
         .await
         .map_err(|_| "Réponse Spotify illisible.".to_string())?;
+    parse_token(&v).map(Some)
+}
+fn parse_token(v: &Value) -> AppResult<Session> {
     Ok(Session {
         token: v["access_token"]
             .as_str()
@@ -190,6 +223,7 @@ pub async fn login(force: bool, attempt: u64, current: Arc<AtomicU64>) -> AppRes
             .into(),
         expires: Instant::now()
             + Duration::from_secs(v["expires_in"].as_u64().unwrap_or(3600).saturating_sub(60)),
+        refresh: v["refresh_token"].as_str().map(String::from),
     })
 }
 
@@ -208,6 +242,15 @@ async fn get(client: &reqwest::Client, session: &Session, path: &str) -> AppResu
         429 => Err("Trop de demandes à Spotify. Réessayez dans quelques minutes.".into()),
         s => Err(format!("Erreur Spotify ({s}).")),
     }
+}
+/// Nom affiché du compte connecté.
+pub async fn account_name(session: &Session) -> AppResult<String> {
+    let me = get(&http()?, session, "/me").await?;
+    Ok(me["display_name"]
+        .as_str()
+        .or(me["id"].as_str())
+        .unwrap_or("Compte Spotify")
+        .into())
 }
 fn parse_playlist(p: &Value, me: &str) -> Option<SpotifyPlaylist> {
     Some(SpotifyPlaylist {
@@ -362,6 +405,15 @@ mod tests {
             parse_liked(&json!({"next":null,"items":[]}), 50).next_offset,
             None
         );
+    }
+    #[test]
+    fn own_client_id_and_remembered_connection() {
+        assert_eq!(client_id("abc").as_deref(), Some("abc"));
+        let s = parse_token(&json!({"access_token":"a","expires_in":3600,"refresh_token":"r"}))
+            .unwrap();
+        assert!(s.valid());
+        assert_eq!(s.refresh.as_deref(), Some("r"));
+        assert!(parse_token(&json!({"error":"x"})).is_err());
     }
     #[test]
     fn pkce_matches_rfc7636() {

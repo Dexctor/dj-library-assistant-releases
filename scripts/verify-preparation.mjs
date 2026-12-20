@@ -137,6 +137,7 @@ try {
     downloadRoot: root,
   });
   await page.getByRole("button", { name: /02 Compléter/ }).click();
+  await page.getByRole("tab", { name: "Soulseek" }).click();
   const panel = page.getByRole("region", {
     name: "Compléter les morceaux manquants",
   });

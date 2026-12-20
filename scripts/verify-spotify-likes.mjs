@@ -43,7 +43,18 @@ try {
             progress,
           };
         if (name === "scan_progress") return progress;
-        if (name === "spotify_configured") return true;
+        if (name === "account_status")
+          return {
+            profile: {
+              name: "Test",
+              watch: false,
+              folder: "",
+              spotify_name: "",
+            },
+            spotify_ready: true,
+            spotify_linked: true,
+            soulseek_running: false,
+          };
         if (name === "spotify_liked") {
           window.__TEST_LIKES__.offsets.push(args.offset);
           return {
@@ -99,7 +110,7 @@ try {
       },
     };
   });
-  await page.goto("http://127.0.0.1:1420");
+  await page.goto(process.env.DJLA_URL ?? "http://127.0.0.1:1420");
   await page
     .getByRole("button", { name: "Mes likes Spotify", exact: true })
     .click();

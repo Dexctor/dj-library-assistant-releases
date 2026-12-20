@@ -119,7 +119,18 @@ export interface ArchivePreview {
   audio_count: number;
 }
 export type Page =
-  "dashboard" | "library" | "playlists" | "organize" | "feedback" | "settings";
+  "library" | "playlists" | "organize" | "account" | "feedback" | "settings";
+export type Account = {
+  profile: {
+    name: string;
+    watch: boolean;
+    folder: string;
+    spotify_name: string;
+  };
+  spotify_ready: boolean;
+  spotify_linked: boolean;
+  soulseek_running: boolean;
+};
 export type SpotifyPlaylist = {
   id: string;
   name: string;

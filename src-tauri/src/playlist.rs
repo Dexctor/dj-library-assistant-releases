@@ -131,6 +131,14 @@ pub fn save_wishlist(
         removed,
     })
 }
+/// Supprime la liste et ses choix ; les fichiers et la bibliothèque ne sont pas touchés.
+pub fn delete(db: &Connection, id: i64) -> AppResult<()> {
+    match db.execute("DELETE FROM playlists WHERE id=?1", [id]) {
+        Ok(0) => Err("Playlist introuvable.".into()),
+        Ok(_) => Ok(()),
+        Err(e) => Err(e.to_string()),
+    }
+}
 fn text(path: &Path) -> AppResult<String> {
     if std::fs::metadata(path).map_err(|e| e.to_string())?.len() > MAX_IMPORT {
         return Err("Playlist trop volumineuse (maximum 20 Mio).".into());

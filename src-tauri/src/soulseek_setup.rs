@@ -2,7 +2,67 @@
 use crate::{models::AppResult, soulseek};
 use serde_json::json;
 use sha2::{Digest, Sha256};
-use std::{io::Write, path::Path, time::Duration};
+use std::{
+    io::Write,
+    net::TcpStream,
+    path::{Path, PathBuf},
+    time::Duration,
+};
+
+pub const ADDRESS: &str = "http://127.0.0.1:5030";
+
+fn keyfile(base: &Path) -> PathBuf {
+    base.join("DJLibraryAssistant-slskd/automatique/cle-api.txt")
+}
+/// Vrai si le connecteur installé par l'application répond sur ce PC.
+pub fn running(base: &Path) -> bool {
+    keyfile(base).is_file()
+        && TcpStream::connect_timeout(&([127, 0, 0, 1], 5030).into(), Duration::from_millis(300))
+            .is_ok()
+}
+/// Arrête le connecteur installé par l'application. Un slskd configuré à la main n'est pas touché :
+/// il refuse le mot de passe, propre à notre installation.
+pub async fn stop(base: &Path, address: &str) -> AppResult<()> {
+    let Ok(key) = std::fs::read_to_string(keyfile(base)) else {
+        return Ok(());
+    };
+    let client = reqwest::Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .connect_timeout(Duration::from_secs(1))
+        .timeout(Duration::from_secs(3))
+        .build()
+        .map_err(|e| e.to_string())?;
+    // slskd n'accepte l'arrêt qu'avec une session : la clé API ne suffit pas.
+    let Ok(response) = client
+        .post(format!("{address}/api/v0/session"))
+        .json(&json!({"username":"djassistant","password":key.trim()}))
+        .send()
+        .await
+    else {
+        return Ok(()); // Déjà arrêté.
+    };
+    let session: serde_json::Value = response.json().await.unwrap_or_default();
+    let token = session["token"]
+        .as_str()
+        .ok_or("Le connecteur Soulseek refuse l’arrêt automatique.")?;
+    client
+        .delete(format!("{address}/api/v0/application"))
+        .bearer_auth(token)
+        .send()
+        .await
+        .and_then(|r| r.error_for_status())
+        .map_err(|_| "Le connecteur Soulseek n’a pas pu être arrêté.".to_string())?;
+    for _ in 0..20 {
+        if client.get(address).send().await.is_err() {
+            return Ok(());
+        }
+        tauri::async_runtime::spawn_blocking(|| std::thread::sleep(Duration::from_millis(250)))
+            .await
+            .ok();
+    }
+    Err("Le connecteur Soulseek met trop de temps à s’arrêter.".into())
+}
 
 pub async fn automatic(
     service: &soulseek::Shared,
@@ -18,10 +78,15 @@ pub async fn automatic(
     std::fs::create_dir_all(data.join("incomplets")).map_err(|e| e.to_string())?;
     let keyfile = data.join("cle-api.txt");
     if let Ok(key) = std::fs::read_to_string(&keyfile)
-        && let Ok(server) =
-            soulseek::connect(service, "http://127.0.0.1:5030", key.trim(), &downloads).await
+        && let Ok(server) = soulseek::connect(service, ADDRESS, key.trim(), &downloads).await
     {
-        return Ok(json!({"server":server,"downloadRoot":downloads}));
+        let logged = server["isLoggedIn"].as_bool() == Some(true);
+        if logged || username.trim().is_empty() || password.is_empty() {
+            return Ok(json!({"server":server,"downloadRoot":downloads}));
+        }
+        // Compte refusé la dernière fois : le connecteur doit redémarrer avec les nouveaux identifiants.
+        soulseek::disconnect(service)?;
+        stop(base, ADDRESS).await?;
     }
     if username.trim().is_empty() || password.is_empty() {
         return Err("Renseignez votre identifiant et votre mot de passe Soulseek pour démarrer le connecteur.".into());
@@ -146,9 +211,7 @@ pub async fn automatic(
                 data.join("demarrage.log").display()
             ));
         }
-        if let Ok(server) =
-            soulseek::connect(service, "http://127.0.0.1:5030", &key, &downloads).await
-        {
+        if let Ok(server) = soulseek::connect(service, ADDRESS, &key, &downloads).await {
             return Ok(json!({"server":server,"downloadRoot":downloads}));
         }
         tauri::async_runtime::spawn_blocking(|| std::thread::sleep(Duration::from_secs(1)))
@@ -161,6 +224,48 @@ pub async fn automatic(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn stop_opens_a_session_then_shuts_down() {
+        use std::io::Read;
+        let directory = tempfile::tempdir().unwrap();
+        let base = directory.path();
+        let run = |address: &str| tauri::async_runtime::block_on(stop(base, address));
+        // Sans installation, il n'y a rien à arrêter.
+        assert!(run("http://127.0.0.1:1").is_ok());
+        std::fs::create_dir_all(keyfile(base).parent().unwrap()).unwrap();
+        std::fs::write(keyfile(base), "secret").unwrap();
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = format!("http://{}", listener.local_addr().unwrap());
+        let server = std::thread::spawn(move || {
+            let mut seen = vec![];
+            for body in [r#"{"token":"jeton"}"#, ""] {
+                let (mut s, _) = listener.accept().unwrap();
+                s.set_read_timeout(Some(Duration::from_millis(300)))
+                    .unwrap();
+                let (mut request, mut buffer) = (vec![], [0u8; 2048]);
+                while let Ok(n) = s.read(&mut buffer) {
+                    if n == 0 {
+                        break;
+                    }
+                    request.extend_from_slice(&buffer[..n]);
+                }
+                write!(
+                    s,
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                )
+                .unwrap();
+                seen.push(String::from_utf8_lossy(&request).to_lowercase());
+            }
+            seen
+        });
+        run(&address).unwrap();
+        let seen = server.join().unwrap();
+        assert!(seen[0].starts_with("post /api/v0/session"));
+        assert!(seen[0].contains(r#""password":"secret""#));
+        assert!(seen[1].starts_with("delete /api/v0/application"));
+        assert!(seen[1].contains("authorization: bearer jeton"));
+    }
     #[test]
     fn creates_incomplete_directory_before_starting_slskd() {
         let directory = tempfile::tempdir().unwrap();

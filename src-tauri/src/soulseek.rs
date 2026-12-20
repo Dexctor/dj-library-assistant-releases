@@ -425,6 +425,10 @@ fn valid_id(id: &str) -> bool {
     id.len() == 36 && id.chars().all(|c| c.is_ascii_hexdigit() || c == '-')
 }
 
+/// SQLite peut réutiliser un identifiant après une suppression : le titre doit aussi être le même.
+fn same_wish(d: &Download, f: &RemoteFile) -> bool {
+    d.entry_id == f.entry_id && d.artist == f.artist && d.title == f.title
+}
 fn terminal(state: &str) -> bool {
     matches!(state, "complete" | "failed" | "cancelled")
 }
@@ -496,9 +500,9 @@ pub fn queue(
             return Err("Un lot est déjà en cours de préparation.".into());
         }
         if files.iter().any(|f| {
-            s.downloads.iter().any(|d| {
-                d.entry_id == f.entry_id && !matches!(d.state.as_str(), "failed" | "cancelled")
-            })
+            s.downloads
+                .iter()
+                .any(|d| same_wish(d, f) && !matches!(d.state.as_str(), "failed" | "cancelled"))
         }) {
             return Err("Un téléchargement existe déjà pour ce titre.".into());
         }
@@ -814,9 +818,11 @@ pub fn validate_choices(
         if !entries.insert(file.entry_id) {
             return Err("Choisissez un seul fichier par titre.".into());
         }
-        if state.downloads.iter().any(|d| {
-            d.entry_id == file.entry_id && !matches!(d.state.as_str(), "failed" | "cancelled")
-        }) {
+        if state
+            .downloads
+            .iter()
+            .any(|d| same_wish(d, file) && !matches!(d.state.as_str(), "failed" | "cancelled"))
+        {
             return Err("Un téléchargement existe déjà pour ce titre.".into());
         }
         files.push(file.clone());

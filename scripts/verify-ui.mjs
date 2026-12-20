@@ -10,7 +10,7 @@ try {
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.goto("http://127.0.0.1:1420");
+  await page.goto(process.env.DJLA_URL ?? "http://127.0.0.1:1420");
   await mkdir(".verification", { recursive: true });
   await page.screenshot({ path: ".verification/preparation-empty.png" });
   const reports = [];
@@ -18,14 +18,10 @@ try {
     "Préparer un set",
     "Ma bibliothèque",
     "Paramètres",
-    "Tableau de bord",
-    "Organisation",
+    "Mon compte",
+    "Remarques",
   ]) {
     console.log("Checking", name);
-    if (["Tableau de bord", "Organisation"].includes(name))
-      await page
-        .locator(".advanced-navigation")
-        .evaluate((e) => (e.open = true));
     await page
       .getByRole("navigation")
       .getByRole("button", { name, exact: true })
@@ -57,6 +53,7 @@ try {
     .getByRole("button", { name: "Préparer un set", exact: true })
     .click();
   await page.getByRole("button", { name: /02 Compléter/ }).click();
+  await page.getByRole("tab", { name: "Soulseek" }).click();
   const connection = await new AxeBuilder({ page }).analyze();
   reports.push({
     page: "Soulseek connection",

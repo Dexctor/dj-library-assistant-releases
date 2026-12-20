@@ -1,19 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
-  LayoutDashboard,
   Library as LibraryIcon,
   ListMusic,
-  FolderOutput,
   Settings,
   AudioLines,
-  HardDrive,
-  ArrowUpRight,
-  FolderPlus,
+  CircleUser,
   Check,
-  Files,
-  Copy,
-  ShieldCheck,
   X,
   RefreshCw,
   TriangleAlert,
@@ -23,6 +16,7 @@ import {
 import { command, file, native, folders } from "./api";
 
 import type {
+  Account,
   ArchivePreview,
   CsvPreview,
   Entry,
@@ -31,8 +25,6 @@ import type {
   ScanProgress,
   Snapshot,
 } from "./types";
-
-import { bytes } from "./lib/utils";
 
 import { Button } from "./components/ui/button";
 
@@ -52,7 +44,10 @@ import { Feedback } from "./components/Feedback";
 
 import { SpotifyDialog } from "./components/SpotifyDialog";
 import { SoulseekDialog } from "./components/SoulseekDialog";
-import { WishlistComposer } from "./components/WishlistComposer";
+import { WishlistComposer, clearDraft } from "./components/WishlistComposer";
+import { AccountPage, Welcome } from "./components/Account";
+import { Shops } from "./components/Shops";
+import { Dialog } from "./components/ui/dialog";
 
 import {
   PreparationWorkspace,
@@ -92,13 +87,11 @@ const initial: Snapshot = {
 };
 
 const nav = [
-  { id: "dashboard", label: "Tableau de bord", icon: LayoutDashboard },
+  { id: "playlists", label: "Préparer un set", icon: ListMusic },
 
   { id: "library", label: "Ma bibliothèque", icon: LibraryIcon },
 
-  { id: "playlists", label: "Préparer un set", icon: ListMusic },
-
-  { id: "organize", label: "Organisation", icon: FolderOutput },
+  { id: "account", label: "Mon compte", icon: CircleUser },
 
   { id: "feedback", label: "Remarques", icon: MessageSquareText },
 
@@ -152,7 +145,11 @@ export default function App() {
 
   const [version, setVersion] = useState("");
 
-  const [spotifyReady, setSpotifyReady] = useState(false);
+  const [account, setAccount] = useState<Account | null>(null);
+  const [welcome, setWelcome] = useState(false);
+  const [source, setSource] = useState<"shops" | "soulseek">("shops");
+  const [deleting, setDeleting] = useState(false);
+  const spotifyLinked = !!account?.spotify_linked;
 
   const [spotifyOpen, setSpotifyOpen] = useState(false);
 
@@ -164,8 +161,11 @@ export default function App() {
 
     void getVersion().then(setVersion);
 
-    void command("spotify_configured", undefined)
-      .then(setSpotifyReady)
+    void command("account_status", undefined)
+      .then((a) => {
+        setAccount(a);
+        setWelcome(!a.profile.name);
+      })
       .catch(() => {});
 
     // Renvoie en silence les remarques restées en attente (hors ligne la dernière fois).
@@ -262,6 +262,69 @@ export default function App() {
     };
   }, [reload, fail]);
 
+  const loadAccount = useCallback(
+    async () => setAccount(await command("account_status", undefined)),
+    [],
+  );
+
+  // Dossier surveillé : les morceaux téléchargés rejoignent leur playlist tout seuls.
+  const watching = !!account?.profile.watch;
+  useEffect(() => {
+    if (!watching) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    let failed = false;
+    const look = async () => {
+      try {
+        const found = await command("check_incoming", undefined);
+        failed = false;
+        if (found.length && !stopped) {
+          setNotice(
+            found.length === 1
+              ? `Nouveau fichier reconnu : ${found[0]}`
+              : `${found.length} nouveaux fichiers reconnus.`,
+          );
+          await reload();
+        }
+      } catch (e) {
+        // Une seule alerte, pas une toutes les dix secondes.
+        if (!stopped && !failed) fail(e);
+        failed = true;
+      }
+      if (!stopped) timer = setTimeout(() => void look(), 10000);
+    };
+    void look();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [watching, reload, fail]);
+
+  const openSpotify = () => {
+    if (!spotifyLinked) {
+      setPage("account");
+      return;
+    }
+    setComposing(false);
+    setImporting(null);
+    setSpotifyOpen(true);
+    setPage("playlists");
+    setPreparationStage("playlist");
+  };
+
+  const removePlaylist = async () => {
+    if (active === null) return;
+    setDeleting(false);
+    try {
+      await command("delete_playlist", { id: active });
+      clearDraft(active);
+      setActive(null);
+      await done("Playlist supprimée. Vos fichiers sont toujours là.");
+    } catch (e) {
+      fail(e);
+    }
+  };
+
   const onScan = async () => {
     setError("");
 
@@ -344,23 +407,8 @@ export default function App() {
     setPage("organize");
   };
 
-  const identified = data.tracks.filter(
-    (t) => !t.error && t.title && t.artist,
-  ).length;
-
-  const hashes = new Map<string, number>();
-
-  data.tracks.forEach((t) => {
-    if (t.hash) hashes.set(t.hash, (hashes.get(t.hash) || 0) + 1);
-  });
-
-  const duplicates = [...hashes.values()].reduce(
-    (n, v) => n + Math.max(0, v - 1),
-
-    0,
-  );
-
-  const errors = data.tracks.filter((t) => t.error).length;
+  const activePlaylist = data.playlists.find((p) => p.id === active);
+  const missing = entries.filter((e) => e.status === "missing");
 
   return (
     <div className="app-shell">
@@ -375,104 +423,36 @@ export default function App() {
           </div>
         </div>
 
-        <p className="nav-label">ESPACE DE TRAVAIL</p>
-
         <nav aria-label="Navigation principale">
-          {nav
-            .filter((n) => ["playlists", "library", "settings"].includes(n.id))
-            .sort(
-              (a, b) =>
-                ["playlists", "library", "settings"].indexOf(a.id) -
-                ["playlists", "library", "settings"].indexOf(b.id),
-            )
-            .map((n) => (
-              <button
-                key={n.id}
+          {nav.map((n) => (
+            <button
+              key={n.id}
 
-                className={`nav-item ${page === n.id ? "active" : ""}`}
+              className={`nav-item ${page === n.id ? "active" : ""}`}
 
-                onClick={() => setPage(n.id)}
+              onClick={() => setPage(n.id)}
 
-                aria-current={page === n.id ? "page" : undefined}
-              >
-                <n.icon size={18} />
+              aria-current={page === n.id ? "page" : undefined}
+            >
+              <n.icon size={18} />
 
-                <span>{n.label}</span>
+              <span>{n.label}</span>
 
-                {n.id === "library" && data.tracks.length > 0 && (
-                  <span className="nav-count" aria-hidden="true">
-                    {data.tracks.length}
-                  </span>
-                )}
-              </button>
-            ))}
+              {n.id === "library" && data.tracks.length > 0 && (
+                <span className="nav-count" aria-hidden="true">
+                  {data.tracks.length}
+                </span>
+              )}
+            </button>
+          ))}
         </nav>
-        <details className="advanced-navigation">
-          <summary>Outils avancés</summary>
-          <nav aria-label="Outils avancés">
-            {" "}
-            {nav
-              .filter(
-                (n) => !["playlists", "library", "settings"].includes(n.id),
-              )
-              .map((n) => (
-                <button
-                  key={n.id}
-
-                  className={`nav-item ${page === n.id ? "active" : ""}`}
-
-                  onClick={() => setPage(n.id)}
-
-                  aria-current={page === n.id ? "page" : undefined}
-                >
-                  <n.icon size={18} />
-
-                  <span>{n.label}</span>
-
-                  {n.id === "library" && data.tracks.length > 0 && (
-                    <span className="nav-count" aria-hidden="true">
-                      {data.tracks.length}
-                    </span>
-                  )}
-                </button>
-              ))}
-          </nav>
-        </details>
 
         <div className="sidebar-bottom">
-          <div className="local-status">
-            <span className="status-dot" />
-            Musique 100 % locale <ShieldCheck size={14} />
-          </div>
-
-          <p>Votre musique reste sur votre PC.</p>
-
-          <div className="sidebar-version">
-            VERSION {version || "—"} <span>GRATUIT</span>
-          </div>
+          <div className="sidebar-version">VERSION {version || "—"}</div>
         </div>
       </aside>
 
       <div className="workspace">
-        <header className="topbar">
-          <div className="breadcrumb">
-            Espace de travail <span>/</span>
-            <strong>{nav.find((n) => n.id === page)?.label}</strong>
-          </div>
-
-          <Button
-            size="small"
-            disabled={checkingUpdates}
-            onClick={() => setUpdateRequest((n) => n + 1)}
-          >
-            <RefreshCw size={14} />
-            {checkingUpdates ? "Vérification…" : "Vérifier les mises à jour"}
-          </Button>
-          <span className="local-pill">
-            <HardDrive size={13} /> Bibliothèque locale
-          </span>
-        </header>
-
         <main>
           <div className="notifications" aria-live="polite">
             {!native && (
@@ -562,234 +542,6 @@ export default function App() {
             </div>
           )}
 
-          {page === "dashboard" && (
-            <>
-              <div className="section-heading">
-                <div>
-                  <p className="eyebrow">MOINS DE TRI. PLUS DE MUSIQUE.</p>
-
-                  <h1>Votre bibliothèque, prête à jouer.</h1>
-
-                  <p>
-                    Tout ce qu’il faut pour préparer votre prochain set, en
-                    local.
-                  </p>
-                </div>
-
-                <Button
-                  variant="default"
-
-                  onClick={() => void onScan()}
-
-                  disabled={progress.running}
-                >
-                  <FolderPlus size={17} /> Ajouter des dossiers
-                </Button>
-              </div>
-
-              <div className="stats-grid">
-                {[
-                  {
-                    label: "Fichiers musicaux",
-
-                    value: data.tracks.length,
-
-                    detail: bytes(data.tracks.reduce((s, t) => s + t.size, 0)),
-
-                    icon: Files,
-                  },
-
-                  {
-                    label: "Morceaux identifiés",
-
-                    value: identified,
-
-                    detail: "Artiste et titre renseignés",
-
-                    icon: AudioLines,
-                  },
-
-                  {
-                    label: "Doublons confirmés",
-
-                    value: duplicates,
-
-                    detail: "Empreintes calculées lors des exports",
-
-                    icon: Copy,
-                  },
-
-                  {
-                    label: "Playlists",
-
-                    value: data.playlists.length,
-
-                    detail: "Sélections enregistrées sur ce PC",
-
-                    icon: ListMusic,
-                  },
-                ].map((s) => (
-                  <div className="stat" key={s.label}>
-                    <div className="stat-label">
-                      {s.label}
-
-                      <s.icon size={17} />
-                    </div>
-
-                    <strong>{s.value.toLocaleString("fr-FR")}</strong>
-
-                    <small>{s.detail}</small>
-                  </div>
-                ))}
-              </div>
-
-              <div className="dashboard-grid">
-                <section className="panel preparation">
-                  <div className="panel-title">
-                    <span className="tiny-accent" />
-
-                    <h2>Préparer votre prochain set</h2>
-
-                    <span className="badge neutral">3 étapes</span>
-                  </div>
-
-                  {[
-                    {
-                      n: "01",
-
-                      title: "Rassemblez votre musique",
-
-                      desc: "Scannez vos dossiers et retrouvez les vraies métadonnées de vos fichiers.",
-
-                      action: "Ajouter mes dossiers",
-
-                      click: () => void onScan(),
-
-                      disabled: progress.running,
-                    },
-
-                    {
-                      n: "02",
-
-                      title: "Retrouvez les titres de vos playlists",
-
-                      desc: "Importez un CSV ou un M3U et vérifiez les correspondances locales.",
-
-                      action: "Importer une playlist",
-
-                      click: () =>
-                        spotifyReady ? setPage("playlists") : void onImport(),
-
-                      disabled: busy,
-                    },
-
-                    {
-                      n: "03",
-
-                      title: "Exportez une bibliothèque organisée",
-
-                      desc: "Vérifiez l’aperçu, créez les copies et emportez votre playlist M3U8.",
-
-                      action: "Préparer un export",
-
-                      click: () => organize(active),
-
-                      disabled: false,
-                    },
-                  ].map((s) => (
-                    <div className="prep-step" key={s.n}>
-                      <span className="step-number">{s.n}</span>
-
-                      <div>
-                        <h3>{s.title}</h3>
-
-                        <p>{s.desc}</p>
-
-                        <Button
-                          variant="ghost"
-
-                          size="small"
-
-                          onClick={s.click}
-
-                          disabled={s.disabled}
-                        >
-                          {s.action}
-
-                          <ArrowUpRight size={14} />
-                        </Button>
-                      </div>
-                    </div>
-                  ))}
-                </section>
-
-                <section className="panel activity">
-                  <div className="panel-title">
-                    <h2>Activité récente</h2>
-
-                    <span className="status-dot" />
-                  </div>
-
-                  {data.logs.length ? (
-                    <div
-                      className="activity-list"
-                      tabIndex={0}
-                      aria-label="Activité récente"
-                    >
-                      {data.logs.slice(0, 6).map((l) => (
-                        <div key={l.id}>
-                          <span className="activity-dot" />
-
-                          <div>
-                            <p>{l.message}</p>
-
-                            <small>
-                              {l.created_at} UTC · {l.kind}
-                            </small>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="activity-empty">
-                      <span className="line-icon">
-                        <HardDrive size={28} />
-                      </span>
-
-                      <h3>Votre espace est prêt</h3>
-
-                      <p>Vos scans, imports et exports apparaîtront ici.</p>
-                    </div>
-                  )}
-
-                  <div className="activity-foot">
-                    <ShieldCheck size={15} /> Historique enregistré sur cet
-                    ordinateur
-                  </div>
-                </section>
-              </div>
-
-              <div className="integrity-strip">
-                <ShieldCheck size={19} />
-
-                <div>
-                  <strong>Vos fichiers d’origine sont préservés.</strong>
-
-                  <span>
-                    Les exports créent des copies et vérifient leur intégrité.
-                    Aucun compte ni abonnement.
-                  </span>
-                </div>
-
-                {errors > 0 && (
-                  <Button onClick={() => setPage("library")}>
-                    {errors} fichier(s) à examiner <ArrowUpRight size={15} />
-                  </Button>
-                )}
-              </div>
-            </>
-          )}
-
           {page === "library" && (
             <Library
               tracks={data.tracks}
@@ -814,11 +566,11 @@ export default function App() {
               onStage={(stage) => {
                 setPreparationStage(stage);
               }}
-              name={data.playlists.find((p) => p.id === active)?.name || ""}
+              name={activePlaylist?.name || ""}
               total={entries.length}
               present={entries.filter((e) => e.status === "reliable").length}
               review={entries.filter((e) => e.status === "review").length}
-              missing={entries.filter((e) => e.status === "missing").length}
+              missing={missing.length}
               onImport={() => void onImport()}
               onCreate={() => {
                 setSpotifyOpen(false);
@@ -827,12 +579,8 @@ export default function App() {
                 setComposing(true);
                 setPreparationStage("playlist");
               }}
-              onSpotify={() => {
-                setComposing(false);
-                setImporting(null);
-                setSpotifyOpen(true);
-                setPreparationStage("playlist");
-              }}
+              onSpotify={openSpotify}
+              spotifyLinked={spotifyLinked}
               onScan={() => void onScan()}
               imports={
                 <>
@@ -850,7 +598,7 @@ export default function App() {
                           setComposing(false);
                           setEditing(null);
                           await done(
-                            "Playlist enregistrée. Passez à Compléter pour chercher les titres sur Soulseek.",
+                            "Playlist enregistrée. Passez à Compléter pour trouver les fichiers.",
                           );
                         }}
                       />
@@ -900,18 +648,28 @@ export default function App() {
                     !!importing
                   }
                 >
-                  {data.playlists
-                    .find((p) => p.id === active)
-                    ?.source.startsWith("wishlist:") && (
-                    <Button
-                      disabled={loadingEntries}
-                      onClick={() => {
-                        setEditing(active);
-                        setComposing(true);
-                      }}
-                    >
-                      Modifier les titres de cette playlist
-                    </Button>
+                  {activePlaylist && (
+                    <div className="playlist-actions">
+                      {activePlaylist.source.startsWith("wishlist:") && (
+                        <Button
+                          size="small"
+                          disabled={loadingEntries}
+                          onClick={() => {
+                            setEditing(active);
+                            setComposing(true);
+                          }}
+                        >
+                          Modifier les titres
+                        </Button>
+                      )}
+                      <Button
+                        size="small"
+                        variant="ghost"
+                        onClick={() => setDeleting(true)}
+                      >
+                        Supprimer la playlist
+                      </Button>
+                    </div>
                   )}
                   <Playlists
                     embedded
@@ -932,9 +690,7 @@ export default function App() {
                       setPreparationStage("complete");
                     }}
 
-                    onSpotify={
-                      spotifyReady ? () => setSpotifyOpen(true) : undefined
-                    }
+                    onSpotify={openSpotify}
 
                     onDecision={async (entryId, trackId) => {
                       try {
@@ -981,14 +737,46 @@ export default function App() {
                 </div>
               }
               completion={
-                <SoulseekDialog
-                  embedded
-                  open={page === "playlists" && preparationStage === "complete"}
-                  playlistId={active}
-                  entries={entries}
-                  onClose={() => setPreparationStage("playlist")}
-                  onImported={reload}
-                />
+                <>
+                  <div className="segmented source-tabs" role="tablist">
+                    {(
+                      [
+                        { id: "shops", label: "Boutiques" },
+                        { id: "soulseek", label: "Soulseek" },
+                      ] as const
+                    ).map((t) => (
+                      <button
+                        key={t.id}
+                        role="tab"
+                        aria-selected={source === t.id}
+                        className={source === t.id ? "active" : ""}
+                        onClick={() => setSource(t.id)}
+                      >
+                        {t.label}
+                      </button>
+                    ))}
+                  </div>
+                  {source === "shops" && (
+                    <Shops
+                      missing={missing}
+                      watching={watching}
+                      onAccount={() => setPage("account")}
+                      onError={fail}
+                    />
+                  )}
+                  <SoulseekDialog
+                    embedded
+                    open={
+                      page === "playlists" &&
+                      preparationStage === "complete" &&
+                      source === "soulseek"
+                    }
+                    playlistId={active}
+                    entries={entries}
+                    onClose={() => setPreparationStage("playlist")}
+                    onImported={reload}
+                  />
+                </>
               }
               exporter={
                 <Organizer
@@ -1023,21 +811,39 @@ export default function App() {
             />
           )}
 
+          {page === "account" && (
+            <AccountPage
+              key={account ? "ready" : "loading"}
+              account={account}
+              onChanged={loadAccount}
+              onError={fail}
+              onSpotify={openSpotify}
+              onSoulseek={() => {
+                setSource("soulseek");
+                setPreparationStage("complete");
+                setPage("playlists");
+              }}
+            />
+          )}
+
           {page === "feedback" && <Feedback onError={fail} />}
 
           {page === "settings" && (
             <>
               <div className="section-heading">
                 <div>
-                  <p className="eyebrow">VOTRE POSTE DE TRAVAIL</p>
-
                   <h1>Paramètres</h1>
-
-                  <p>
-                    Des données locales, des limites explicites et aucun
-                    abonnement.
-                  </p>
                 </div>
+
+                <Button
+                  disabled={checkingUpdates}
+                  onClick={() => setUpdateRequest((n) => n + 1)}
+                >
+                  <RefreshCw size={14} />
+                  {checkingUpdates
+                    ? "Vérification…"
+                    : "Vérifier les mises à jour"}
+                </Button>
               </div>
 
               <div className="settings-grid">
@@ -1045,9 +851,9 @@ export default function App() {
                   <h2>Données et confidentialité</h2>
 
                   <p>
-                    Votre musique reste sur votre PC. Internet sert seulement à
-                    vérifier les mises à jour, envoyer vos remarques et lire vos
-                    playlists Spotify si vous vous y connectez.
+                    Votre musique reste sur votre PC. Internet sert aux mises à
+                    jour, aux remarques, aux suggestions de titres et aux
+                    services que vous reliez (Spotify, Soulseek).
                   </p>
 
                   <label className="field">
@@ -1073,8 +879,8 @@ export default function App() {
                   </Button>
                 </section>
 
-                <section className="panel">
-                  <h2>Limites de sécurité ZIP</h2>
+                <details className="panel">
+                  <summary>Limites de sécurité ZIP</summary>
 
                   <p>
                     Appliquées à l’ensemble de l’archive, avant extraction des
@@ -1162,21 +968,10 @@ export default function App() {
                     Limites de cette session. Valeurs réinitialisées au prochain
                     lancement.
                   </small>
-                </section>
+                </details>
 
-                <section className="panel">
-                  <h2>Intégrations</h2>
-
-                  <p>
-                    Playlists : Spotify
-                    {spotifyReady ? "" : " (par fichier CSV)"}, CSV, M3U et
-                    M3U8. BPM/tonalité et exports propriétaires ne sont pas
-                    encore disponibles.
-                  </p>
-                </section>
-
-                <section className="panel">
-                  <h2>Journal des opérations</h2>
+                <details className="panel">
+                  <summary>Journal des opérations</summary>
 
                   <div
                     className="settings-log"
@@ -1197,24 +992,41 @@ export default function App() {
                       <p className="muted">Aucune opération enregistrée.</p>
                     )}
                   </div>
-                </section>
+                </details>
               </div>
             </>
           )}
         </main>
-
-        <footer className="workspace-footer">
-          <span>
-            <span className="status-dot" />
-            Traitement local · Originaux préservés
-          </span>
-
-          <span>
-            DJ Library Assistant{" "}
-            <span className="muted">/ {version || "—"}</span>
-          </span>
-        </footer>
       </div>
+
+      {welcome && (
+        <Welcome
+          onLater={() => setWelcome(false)}
+          onDone={async () => {
+            await loadAccount();
+            setWelcome(false);
+            setPage("account");
+          }}
+        />
+      )}
+
+      {deleting && activePlaylist && (
+        <Dialog
+          title={`Supprimer « ${activePlaylist.name} » ?`}
+          onClose={() => setDeleting(false)}
+        >
+          <p>
+            La liste et vos vérifications seront supprimées. Vos fichiers et
+            votre bibliothèque ne changent pas.
+          </p>
+          <div className="dialog-actions">
+            <Button onClick={() => setDeleting(false)}>Garder</Button>
+            <Button variant="danger" onClick={() => void removePlaylist()}>
+              Supprimer
+            </Button>
+          </div>
+        </Dialog>
+      )}
 
       <UpdateDialog
         blocked={progress.running}

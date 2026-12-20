@@ -20,7 +20,7 @@ from pypdf import PdfReader, PdfWriter
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "docs/GUIDE_UTILISATEUR.md"
 OUTPUT = ROOT / "docs/DJ Library Assistant - Guide utilisateur.pdf"
-VERSION = "0.5.2"
+VERSION = "0.6.0"
 
 for name, filename in [
     ("Guide", "segoeui.ttf"), ("GuideBold", "segoeuib.ttf"),

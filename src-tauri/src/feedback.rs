@@ -128,6 +128,10 @@ fn kind_label(kind: &str) -> &'static str {
 pub async fn flush(dir: PathBuf, version: String) -> Result<usize, String> {
     let (client, token) = client()?;
     let mut notes = load(&dir);
+    let mut author = crate::account::load(&dir).name;
+    if author.is_empty() {
+        author = "Sans nom".into();
+    }
     let mut sent = 0;
     let mut last_error = None;
     for n in notes.iter_mut().filter(|n| !n.sent) {
@@ -140,8 +144,9 @@ pub async fn flush(dir: PathBuf, version: String) -> Result<usize, String> {
             .take(60)
             .collect();
         let body = format!(
-            "{}\n\n---\nType : {} · Version {} · {}",
+            "{}\n\n---\nDe : {} · Type : {} · Version {} · {}",
             n.message,
+            author,
             kind_label(&n.kind),
             version,
             std::env::consts::OS

@@ -36,7 +36,18 @@ try {
           };
         if (name === "scan_progress") return progress;
         if (name === "playlist_entries") return [];
-        if (name === "spotify_configured") return true;
+        if (name === "account_status")
+          return {
+            profile: {
+              name: "Test",
+              watch: false,
+              folder: "",
+              spotify_name: "",
+            },
+            spotify_ready: true,
+            spotify_linked: true,
+            soulseek_running: false,
+          };
         if (name === "plugin:updater|check") return null;
         if (name.includes("version")) return "0.5.1";
         if (name === "music_suggestions") {
@@ -70,7 +81,7 @@ try {
       },
     };
   });
-  await page.goto("http://127.0.0.1:1420");
+  await page.goto(process.env.DJLA_URL ?? "http://127.0.0.1:1420");
   const artist = page.getByRole("combobox", { name: "Artiste", exact: true });
   const title = page.getByRole("combobox", { name: "Titre", exact: true });
   await artist.fill("Daf Punk");
@@ -105,9 +116,7 @@ try {
   await expect(artist).toHaveValue("");
   await expect(title).toHaveValue("");
   await expect(artist).toBeFocused();
-  await expect(
-    page.getByText("1 titre(s) souhaité(s)", { exact: true }),
-  ).toBeVisible();
+  await expect(page.getByText(/^1 titre\(s\)/)).toBeVisible();
   await artist.fill("Offline");
   await title.fill("Libre");
   await expect(page.getByText(/Catalogue hors ligne/)).toBeVisible();
@@ -128,9 +137,7 @@ try {
   await page.waitForTimeout(2800);
   await expect(page.getByRole("option", { name: /Ancien/ })).toHaveCount(0);
   await page.getByRole("option", { name: /Nouveau/ }).click();
-  await expect(
-    page.getByText("3 titre(s) souhaité(s)", { exact: true }),
-  ).toBeVisible();
+  await expect(page.getByText(/^3 titre\(s\)/)).toBeVisible();
   await expect(artist).toBeFocused();
   await expect(title).toHaveValue("");
   await artist.fill("Studio");

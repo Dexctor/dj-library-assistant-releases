@@ -1,6 +1,6 @@
 # DJ Library Assistant — préparer un set
 
-Guide de la version 0.5.2 · Windows 10/11 · Application gratuite
+Guide de la version 0.6.0 · Windows 10/11 · Application gratuite
 
 ## Le parcours en trois étapes
 
@@ -12,9 +12,9 @@ Les champs Artiste et Titre proposent des suggestions des catalogues Apple/iTune
 
 À l’ouverture, utilisez **Créer une playlist**. Donnez-lui un nom, saisissez un **artiste** et un **titre**, puis cliquez sur **Ajouter le titre**. La touche Entrée ajoute aussi la saisie en cours. Répétez pour les autres morceaux.
 
-Les flèches changent l’ordre ; la corbeille retire un titre de la liste. Cliquez sur **Enregistrer ma playlist**. Aucun fichier audio n’est nécessaire. Vous pouvez reprendre la liste avec **Modifier les titres de cette playlist**.
+Les flèches changent l’ordre ; la corbeille retire un titre de la liste. Cliquez sur **Enregistrer ma playlist**. Aucun fichier audio n’est nécessaire. Vous pouvez reprendre la liste avec **Modifier les titres**.
 
-Pour partir de Spotify, cliquez sur **Mes likes Spotify**, puis **Se connecter et voir mes likes**. Autorisez la lecture dans le navigateur et revenez dans DJ Assistant. Cochez les morceaux voulus et cliquez sur **Créer avec … titre(s)**.
+Pour partir de Spotify, liez d’abord votre compte (voir **Mon compte** plus bas). Cliquez ensuite sur **Mes likes Spotify**, puis **Se connecter et voir mes likes**. Cochez les morceaux voulus et cliquez sur **Créer avec … titre(s)**.
 
 Les likes sont chargés par pages de 50. Utilisez **Charger tous mes likes** pour récupérer la liste complète en une action ; vous pouvez arrêter ce chargement. Le filtre recherche parmi les titres déjà chargés. **Sélectionner les titres chargés** les coche tous, y compris ceux masqués par le filtre. Les playlists Spotify classiques restent accessibles avec **Mes playlists Spotify**.
 
@@ -26,7 +26,9 @@ Si Spotify refuse l’accès, reconnectez le compte et vérifiez qu’il est aut
 
 ### 2. Compléter : rechercher et télécharger
 
-Cliquez sur **Compléter**. À la première utilisation, saisissez votre **identifiant Soulseek** et votre **mot de passe Soulseek**, puis **Démarrer automatiquement**. Le connecteur gratuit slskd est installé et configuré sur le PC. Premier téléchargement : environ 56 Mo. Si le connecteur est déjà démarré, laissez les champs vides pour le retrouver.
+L’onglet **Boutiques** affiche les titres manquants un par un. Cliquez sur Beatport, Bandcamp, Qobuz, Amazon Music, SoundCloud ou Jamendo : la recherche s’ouvre dans votre navigateur. Téléchargez le fichier, puis cliquez sur **Suivant**. Si le dossier de téléchargement est surveillé, l’application reconnaît le morceau et le coche. Les fichiers ZIP doivent d’abord être extraits.
+
+Pour Soulseek, ouvrez l’onglet **Soulseek**. À la première utilisation, saisissez votre **identifiant Soulseek** et votre **mot de passe Soulseek**, puis **Démarrer automatiquement**. Le connecteur gratuit slskd est installé et configuré sur le PC. Premier téléchargement : environ 56 Mo. Si le connecteur est déjà démarré, laissez les champs vides pour le retrouver.
 
 Cliquez sur **Rechercher … titre(s)**. Tous les manquants de la playlist sont recherchés par défaut, jusqu’à 500 par recherche. Pour un sous-ensemble, ouvrez **Choisir certains titres uniquement**.
 
@@ -44,11 +46,21 @@ Vérifiez les fichiers et les chemins, puis cliquez sur **Confirmer la copie et 
 
 Seuls les titres présents et validés sont exportés. Un message signale les titres encore manquants ou à vérifier. L’application conserve vos fichiers d’origine ; elle ne génère pas les bases propriétaires des logiciels DJ.
 
+## Mon compte
+
+Au premier lancement, l’application demande un nom. Ce profil reste sur le PC : il n’y a ni inscription ni mot de passe. Le nom accompagne les remarques envoyées.
+
+- **Spotify** : suivez les quatre étapes affichées pour obtenir un Client ID (une seule fois, compte Premium nécessaire), puis cliquez sur **Lier mon compte Spotify**. La connexion est mémorisée par Windows. **Délier** l’efface.
+- **Soulseek** : facultatif. Le mot de passe n’est pas enregistré. Le connecteur s’arrête à la fermeture de l’application, ou avec **Arrêter**. Les téléchargements en cours s’arrêtent aussi.
+- **Dossier de téléchargement** : activez la surveillance ou choisissez un autre dossier. Seuls les morceaux présents dans vos playlists sont ajoutés.
+
 ## Retrouver ses playlists et mettre à jour
+
+Une playlist en cours de saisie est gardée automatiquement, même si vous fermez l’application. **Supprimer la playlist** efface la liste, jamais les fichiers.
 
 Les playlists enregistrées restent sur le PC. Dans **Playlist**, cliquez sur le nom d’une liste pour la reprendre. Les trois étapes gardent le contexte de la playlist active. Les vérifications locales s’affichent dans un panneau intégré ; Échap le ferme.
 
-Le bouton **Vérifier les mises à jour** se trouve en haut de la fenêtre. Lorsqu’une version est publiée, cliquez dessus puis acceptez l’installation proposée. Une vérification a aussi lieu au lancement. Les mises à jour sont signées ; une connexion Internet est nécessaire pour les récupérer.
+Le bouton **Vérifier les mises à jour** se trouve dans **Paramètres**. Lorsqu’une version est publiée, cliquez dessus puis acceptez l’installation proposée. Une vérification a aussi lieu au lancement. Les mises à jour sont signées ; une connexion Internet est nécessaire pour les récupérer.
 
 Votre ami peut utiliser le même bouton dans son application installée. Une ancienne copie portable doit être remplacée par la nouvelle version, ou par l’application installée avec l’installeur fourni.
 

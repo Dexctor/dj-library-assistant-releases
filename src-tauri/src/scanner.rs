@@ -160,7 +160,7 @@ pub fn scan(
     Ok(())
 }
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     pub fn wav(path: &Path) {
         let spec = hound::WavSpec {

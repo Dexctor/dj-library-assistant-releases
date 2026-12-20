@@ -1,6 +1,7 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import type {
+  Account,
   Snapshot,
   ScanProgress,
   CsvPreview,
@@ -73,7 +74,22 @@ type Commands = {
     args: { decisions: [number, number | null][] };
     result: number;
   };
-  spotify_configured: { args: undefined; result: boolean };
+  account_status: { args: undefined; result: Account };
+  account_save: {
+    args: { name: string; watch: boolean; folder: string | null };
+    result: void;
+  };
+  spotify_client: { args: { id: string }; result: void };
+  spotify_link: { args: undefined; result: void };
+  spotify_unlink: { args: undefined; result: void };
+  open_spotify_dashboard: { args: undefined; result: void };
+  open_shop: {
+    args: { shop: string; artist: string; title: string };
+    result: void;
+  };
+  check_incoming: { args: undefined; result: string[] };
+  delete_playlist: { args: { id: number }; result: void };
+  soulseek_shutdown: { args: undefined; result: void };
   spotify_playlists: { args: { force: boolean }; result: SpotifyPlaylist[] };
   spotify_cancel: { args: undefined; result: void };
   spotify_import: { args: { id: string; name: string }; result: ImportResult };

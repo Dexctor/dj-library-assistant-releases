@@ -1,14 +1,17 @@
+pub mod account;
 pub mod archive;
 mod commands;
 pub mod db;
 pub mod export;
 pub mod feedback;
+pub mod incoming;
 pub mod matching;
 pub mod models;
 pub mod music_catalog;
 pub mod organizer;
 pub mod playlist;
 pub mod scanner;
+pub mod shops;
 pub mod soulseek;
 mod soulseek_setup;
 pub mod spotify;
@@ -42,7 +45,16 @@ pub fn run() {
             commands::flush_feedback,
             commands::feedback_received,
             commands::feedback_close,
-            commands::spotify_configured,
+            commands::account_status,
+            commands::account_save,
+            commands::spotify_client,
+            commands::spotify_link,
+            commands::spotify_unlink,
+            commands::open_spotify_dashboard,
+            commands::open_shop,
+            commands::check_incoming,
+            commands::delete_playlist,
+            commands::soulseek_shutdown,
             commands::spotify_playlists,
             commands::spotify_cancel,
             commands::spotify_import,
@@ -56,6 +68,11 @@ pub fn run() {
             commands::soulseek_refresh,
             commands::soulseek_cancel
         ])
-        .run(tauri::generate_context!())
-        .expect("Impossible de démarrer DJ Library Assistant");
+        .build(tauri::generate_context!())
+        .expect("Impossible de démarrer DJ Library Assistant")
+        .run(|_, event| {
+            if let tauri::RunEvent::Exit = event {
+                commands::stop_connector();
+            }
+        });
 }

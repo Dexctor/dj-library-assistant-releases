@@ -1,4 +1,7 @@
-use crate::{archive, db, feedback, models::*, organizer, playlist, scanner, soulseek, spotify};
+use crate::{
+    account, archive, db, feedback, incoming, models::*, organizer, playlist, scanner, soulseek,
+    spotify,
+};
 use std::{
     path::{Path, PathBuf},
     sync::{
@@ -17,6 +20,7 @@ pub struct AppState {
     pub spotify: Mutex<Option<spotify::Session>>,
     pub spotify_attempt: Arc<AtomicU64>,
     pub soulseek: soulseek::Shared,
+    pub seen: Arc<Mutex<incoming::Seen>>,
 }
 impl AppState {
     pub fn new(db: PathBuf) -> Self {
@@ -30,6 +34,7 @@ impl AppState {
             spotify: Mutex::new(None),
             spotify_attempt: Arc::new(AtomicU64::new(0)),
             soulseek: Arc::new(Mutex::new(soulseek::Service::default())),
+            seen: Arc::default(),
         }
     }
 }
@@ -50,8 +55,7 @@ pub async fn soulseek_automatic(
     password: String,
     state: State<'_, AppState>,
 ) -> AppResult<serde_json::Value> {
-    let base = std::env::var_os("LOCALAPPDATA").ok_or("Dossier local Windows introuvable")?;
-    crate::soulseek_setup::automatic(&state.soulseek, Path::new(&base), username, password).await
+    crate::soulseek_setup::automatic(&state.soulseek, &local_data()?, username, password).await
 }
 #[tauri::command]
 pub async fn soulseek_connect(
@@ -204,6 +208,7 @@ pub async fn import_playlist(
     state: State<'_, AppState>,
 ) -> AppResult<playlist::ImportResult> {
     let p = state.db.clone();
+    state.seen.lock().unwrap().clear();
     tauri::async_runtime::spawn_blocking(move || {
         let source = db::canonical(Path::new(&path))?;
         let wanted = if path.to_lowercase().ends_with(".csv") {
@@ -232,17 +237,10 @@ pub async fn save_wishlist(
     state: State<'_, AppState>,
 ) -> AppResult<playlist::ImportResult> {
     if id.is_some() {
-        let s = soulseek::status(&state.soulseek);
-        if s.progress.running
-            || s.queueing
-            || s.downloads
-                .iter()
-                .any(|d| !matches!(d.state.as_str(), "complete" | "failed" | "cancelled"))
-        {
-            return Err("Attendez la fin de la recherche et des téléchargements avant de modifier les titres.".into());
-        }
+        no_transfer(&state)?;
     }
     let p = state.db.clone();
+    state.seen.lock().unwrap().clear();
     tauri::async_runtime::spawn_blocking(move || {
         playlist::save_wishlist(&mut db::open(&p)?, id, &name, &wanted)
     })
@@ -255,13 +253,7 @@ pub async fn spotify_liked(
     offset: usize,
     state: State<'_, AppState>,
 ) -> AppResult<spotify::LikedPage> {
-    let attempt = state.spotify_attempt.fetch_add(1, Ordering::SeqCst) + 1;
-    let known = state.spotify.lock().unwrap().clone();
-    let session = match known.filter(|s| !force && s.valid()) {
-        Some(s) => s,
-        None => spotify::login(force, attempt, state.spotify_attempt.clone()).await?,
-    };
-    *state.spotify.lock().unwrap() = Some(session.clone());
+    let session = spotify_session(&state, force).await?;
     spotify::liked(&session, offset).await
 }
 #[tauri::command]
@@ -397,9 +389,196 @@ pub async fn extract_archive(
     start_scan(vec![path.clone()], state)?;
     Ok(path)
 }
+fn local_data() -> AppResult<PathBuf> {
+    std::env::var_os("LOCALAPPDATA")
+        .map(PathBuf::from)
+        .ok_or("Dossier local Windows introuvable".into())
+}
 #[tauri::command]
-pub fn spotify_configured() -> bool {
-    spotify::client_id().is_some()
+pub async fn soulseek_shutdown(state: State<'_, AppState>) -> AppResult<()> {
+    soulseek::disconnect(&state.soulseek)?;
+    crate::soulseek_setup::stop(&local_data()?, crate::soulseek_setup::ADDRESS).await
+}
+/// À la fermeture de l'application : ne laisse pas le connecteur tourner en arrière-plan.
+pub fn stop_connector() {
+    if let Ok(base) = local_data() {
+        // Adresse remplaçable uniquement dans les versions de test (scripts/verify-account-native.mjs).
+        let test = std::env::var("DJLA_TEST_SLSKD").ok();
+        let address = test
+            .as_deref()
+            .filter(|_| cfg!(debug_assertions))
+            .unwrap_or(crate::soulseek_setup::ADDRESS);
+        let _ = tauri::async_runtime::block_on(crate::soulseek_setup::stop(&base, address));
+    }
+}
+fn no_transfer(state: &AppState) -> AppResult<()> {
+    let s = soulseek::status(&state.soulseek);
+    if s.progress.running
+        || s.queueing
+        || s.downloads
+            .iter()
+            .any(|d| !matches!(d.state.as_str(), "complete" | "failed" | "cancelled"))
+    {
+        return Err(
+            "Attendez la fin de la recherche et des téléchargements avant de modifier les titres."
+                .into(),
+        );
+    }
+    Ok(())
+}
+#[tauri::command]
+pub fn delete_playlist(id: i64, state: State<'_, AppState>) -> AppResult<()> {
+    no_transfer(&state)?;
+    playlist::delete(&db::open(&state.db)?, id)
+}
+/// Connexion en cours, sinon celle mémorisée, sinon demande dans le navigateur.
+async fn spotify_session(state: &AppState, force: bool) -> AppResult<spotify::Session> {
+    let attempt = state.spotify_attempt.fetch_add(1, Ordering::SeqCst) + 1;
+    let known = state.spotify.lock().unwrap().clone();
+    if let Some(s) = known.filter(|s| !force && s.valid()) {
+        return Ok(s);
+    }
+    let dir = data_dir(state);
+    let client = spotify::client_id(&account::load(&dir).spotify_client_id)
+        .ok_or("Liez d’abord votre compte Spotify dans « Mon compte ».")?;
+    let saved = if force {
+        None
+    } else {
+        account::spotify_token()
+    };
+    let resumed = match saved {
+        Some(token) => spotify::resume(&client, &token).await?,
+        None => None,
+    };
+    let session = match resumed {
+        Some(s) => s,
+        None => {
+            let s = spotify::login(&client, force, attempt, state.spotify_attempt.clone()).await?;
+            // Le nom n'est qu'un affichage : son absence ne bloque pas la connexion.
+            let name = spotify::account_name(&s).await.unwrap_or_default();
+            let mut profile = account::load(&dir);
+            profile.spotify_name = name;
+            account::save(&dir, &profile)?;
+            s
+        }
+    };
+    if let Some(token) = &session.refresh {
+        account::store_spotify_token(token)?;
+    }
+    *state.spotify.lock().unwrap() = Some(session.clone());
+    Ok(session)
+}
+fn forget_spotify(state: &AppState) -> AppResult<()> {
+    state.spotify_attempt.fetch_add(1, Ordering::SeqCst);
+    *state.spotify.lock().unwrap() = None;
+    account::forget_spotify_token()
+}
+#[tauri::command]
+pub async fn account_status(state: State<'_, AppState>) -> AppResult<account::Account> {
+    let dir = data_dir(&state);
+    tauri::async_runtime::spawn_blocking(move || {
+        let profile = account::load(&dir);
+        Ok(account::Account {
+            spotify_ready: spotify::client_id(&profile.spotify_client_id).is_some(),
+            spotify_linked: account::spotify_token().is_some(),
+            soulseek_running: crate::soulseek_setup::running(&local_data()?),
+            profile,
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+#[tauri::command]
+pub fn account_save(
+    name: String,
+    watch: bool,
+    folder: Option<String>,
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> AppResult<()> {
+    let dir = data_dir(&state);
+    let mut profile = account::load(&dir);
+    profile.name = account::clean_name(&name)?;
+    profile.watch = watch;
+    if let Some(folder) = folder {
+        if !Path::new(&folder).is_dir() {
+            return Err("Ce dossier est introuvable.".into());
+        }
+        profile.folder = folder;
+        state.seen.lock().unwrap().clear();
+    }
+    if watch && profile.folder.is_empty() {
+        profile.folder = app
+            .path()
+            .download_dir()
+            .map_err(|_| "Dossier Téléchargements introuvable : choisissez-le.".to_string())?
+            .to_string_lossy()
+            .into();
+    }
+    account::save(&dir, &profile)
+}
+/// Enregistre le Client ID de l'utilisateur ; l'ancienne connexion ne lui correspond plus.
+#[tauri::command]
+pub fn spotify_client(id: String, state: State<'_, AppState>) -> AppResult<()> {
+    let id = account::clean_client_id(&id)?;
+    forget_spotify(&state)?;
+    let dir = data_dir(&state);
+    let mut profile = account::load(&dir);
+    profile.spotify_client_id = id;
+    profile.spotify_name.clear();
+    account::save(&dir, &profile)
+}
+#[tauri::command]
+pub async fn spotify_link(state: State<'_, AppState>) -> AppResult<()> {
+    let session = spotify_session(&state, true).await?;
+    if let Err(e) = spotify::account_name(&session).await {
+        forget_spotify(&state)?;
+        return Err(e);
+    }
+    Ok(())
+}
+#[tauri::command]
+pub fn spotify_unlink(state: State<'_, AppState>) -> AppResult<()> {
+    forget_spotify(&state)?;
+    let dir = data_dir(&state);
+    let mut profile = account::load(&dir);
+    profile.spotify_name.clear();
+    account::save(&dir, &profile)
+}
+fn open_page(url: &str) -> AppResult<()> {
+    tauri_plugin_opener::open_url(url, None::<&str>)
+        .map_err(|_| "Impossible d’ouvrir le navigateur.".into())
+}
+#[tauri::command]
+pub fn open_shop(shop: String, artist: String, title: String) -> AppResult<()> {
+    open_page(crate::shops::url(&shop, &artist, &title)?.as_str())
+}
+#[tauri::command]
+pub fn open_spotify_dashboard() -> AppResult<()> {
+    open_page("https://developer.spotify.com/dashboard")
+}
+/// Regarde le dossier surveillé ; renvoie les titres retrouvés.
+#[tauri::command]
+pub async fn check_incoming(state: State<'_, AppState>) -> AppResult<Vec<String>> {
+    let profile = account::load(&data_dir(&state));
+    if !profile.watch
+        || profile.folder.is_empty()
+        || state.progress.lock().unwrap().running
+        || state.writing.load(Ordering::SeqCst)
+    {
+        return Ok(vec![]);
+    }
+    let (db, seen) = (state.db.clone(), state.seen.clone());
+    tauri::async_runtime::spawn_blocking(move || {
+        incoming::check(
+            &db,
+            Path::new(&profile.folder),
+            &mut seen.lock().unwrap(),
+            std::time::Duration::from_secs(5),
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 #[tauri::command]
 pub async fn music_suggestions(
@@ -418,13 +597,7 @@ pub async fn spotify_playlists(
     force: bool,
     state: State<'_, AppState>,
 ) -> AppResult<Vec<spotify::SpotifyPlaylist>> {
-    let attempt = state.spotify_attempt.fetch_add(1, Ordering::SeqCst) + 1;
-    let known = state.spotify.lock().unwrap().clone();
-    let session = match known.filter(|s| !force && s.valid()) {
-        Some(s) => s,
-        None => spotify::login(force, attempt, state.spotify_attempt.clone()).await?,
-    };
-    *state.spotify.lock().unwrap() = Some(session.clone());
+    let session = spotify_session(&state, force).await?;
     let result = spotify::playlists(&session).await;
     if result.is_err() {
         // Un compte refusé ne doit pas bloquer la prochaine tentative.
@@ -442,14 +615,9 @@ pub async fn spotify_import(
     name: String,
     state: State<'_, AppState>,
 ) -> AppResult<playlist::ImportResult> {
-    let session = state
-        .spotify
-        .lock()
-        .unwrap()
-        .clone()
-        .filter(spotify::Session::valid)
-        .ok_or("La connexion à Spotify a expiré. Reconnectez-vous.")?;
+    let session = spotify_session(&state, false).await?;
     let wanted = spotify::tracks(&session, &id).await?;
+    state.seen.lock().unwrap().clear();
     let p = state.db.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let mut c = db::open(&p)?;
