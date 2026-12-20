@@ -1,5 +1,79 @@
 @import "tailwindcss";
 
+.suggestion-setting {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: #aab5c2;
+  line-height: 1.6;
+  margin: 0 0 16px;
+  cursor: pointer;
+}
+.suggestion-setting input {
+  accent-color: #c5f56b;
+  flex-shrink: 0;
+}
+.music-suggestions {
+  margin: 0 0 18px;
+  border: 1px solid #465d2c;
+  border-radius: 8px;
+  background: #141a13;
+  overflow: hidden;
+}
+.suggestion-heading {
+  padding: 10px 14px;
+  margin: 0;
+  color: #b9c9ae;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.music-suggestions [role="listbox"] {
+  max-height: 270px;
+  overflow: auto;
+}
+.music-suggestions [role="option"] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  width: 100%;
+  text-align: left;
+  padding: 11px 14px;
+  border: 0;
+  border-top: 1px solid #303a2b;
+  background: transparent;
+  color: #e6ecdf;
+  cursor: pointer;
+}
+.music-suggestions [role="option"][aria-selected="true"],
+.music-suggestions [role="option"]:hover {
+  background: #283520;
+}
+.music-suggestions [role="option"] > span:first-child {
+  min-width: 0;
+}
+.music-suggestions strong,
+.music-suggestions small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.music-suggestions small {
+  margin-top: 4px;
+  color: #a9b5a2;
+  line-height: 1.5;
+}
+.suggestion-use {
+  color: #c5f56b;
+  font-size: 11px;
+  flex-shrink: 0;
+}
+.suggestion-confirmed {
+  color: #c5f56b;
+  font-size: 12px;
+  margin: 0 0 16px;
+}
+
 .wishlist-add {
   display: grid;
   grid-template-columns: 1fr 1.4fr auto;

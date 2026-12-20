@@ -1,0 +1,27 @@
+# Ajouter un titre avec les suggestions
+
+Disponible à partir de la version 0.5.1 · Sans connexion Spotify
+
+Dans **Playlist → Créer une playlist**, commencez à saisir un **Artiste**, un **Titre**, ou les deux. Après une courte pause, les suggestions s’affichent sous les champs. Il faut au moins trois caractères au total.
+
+Cliquez sur **Utiliser** dans la bonne proposition : l’artiste et le titre sont remplis ensemble. Cliquez ensuite sur **Ajouter le titre** pour l’inclure dans votre playlist. Au clavier, utilisez **↓ / ↑**, puis **Entrée** pour choisir ; appuyez de nouveau sur Entrée pour ajouter. **Échap** masque les suggestions.
+
+Exemple vérifié dans l’application Windows : **Daf Punk** et **Get Lcky** proposent **Get Lucky**, crédité à **Daft Punk, Pharrell Williams & Nile Rodgers**. Les suggestions peuvent retrouver certaines fautes de frappe ; vérifiez toujours le morceau et sa version avant de choisir. Elles ne garantissent pas la présence du fichier sur Soulseek.
+
+Le catalogue public Apple/iTunes est interrogé en premier. MusicBrainz sert de secours si le premier catalogue ne renvoie pas de morceau ou ne répond pas. Aucun compte Apple, MusicBrainz ou Spotify ni aucune clé API n’est demandé. Les artistes, titres et durées sont utilisés ; aucun extrait audio ni aucune pochette ne sont téléchargés.
+
+La case **Suggestions Apple / MusicBrainz** permet de désactiver la recherche en ligne. Ce choix est mémorisé sur le PC. Lorsqu’elle est activée, l’artiste et le titre saisis sont envoyés aux catalogues externes. Le nom de votre playlist, son contenu complet et vos comptes ne sont pas envoyés par cette fonction.
+
+Si Internet ou les catalogues sont indisponibles, vous pouvez toujours saisir l’artiste et le titre puis les ajouter manuellement. Vous pouvez aussi modifier une proposition avant de l’ajouter. Les requêtes sont espacées et les réponses récentes sont gardées temporairement en mémoire pour éviter de répéter les recherches.
+
+Sources : [API Apple/iTunes](https://performance-partners.apple.com/search-api), [FAQ MusicBrainz](https://musicbrainz.org/doc/MusicBrainz_API/FAQ), [cadencement MusicBrainz](https://musicbrainz.org/doc/MusicBrainz_API/Rate_Limiting).
+
+## Vérifications de la version
+
+- 46 tests Rust réussis, dont analyse des métadonnées des deux catalogues, déduplication, préfixes/recherche approximative, limite de requêtes et cache.
+- Compilation TypeScript/Vite, test Node de configuration et clippy sans avertissement réussis.
+- Test Windows avec profil isolé : requête réelle comportant deux fautes, choix de la suggestion Apple/iTunes, enregistrement réel de la playlist sans fichiers et réutilisation du cache.
+- Test d’interface sur données synthétiques : temporisation de la saisie, clavier, réponses anciennes ignorées, saisie manuelle hors ligne, désactivation mémorisée et métadonnées réinitialisées si la proposition est modifiée.
+- Aucun débordement constaté à 1000, 1360 et 1920 pixels ; aucune violation axe sur les suggestions testées.
+
+MusicBrainz a répondu 503 lors du contrôle réseau : sa disponibilité réelle n’est donc pas validée dans ce test. Apple/iTunes a répondu avec des résultats réels. Aucun compte personnel ni téléchargement audio n’a servi à ces vérifications.

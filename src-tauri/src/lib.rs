@@ -5,6 +5,7 @@ pub mod export;
 pub mod feedback;
 pub mod matching;
 pub mod models;
+pub mod music_catalog;
 pub mod organizer;
 pub mod playlist;
 pub mod scanner;
@@ -25,6 +26,8 @@ pub fn run() {
             commands::csv_preview,
             commands::import_playlist,
             commands::save_wishlist,
+            commands::music_suggestions,
+            commands::cancel_music_suggestions,
             commands::spotify_liked,
             commands::playlist_entries,
             commands::save_decision,

@@ -48116,3 +48116,10 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+
+Optional metadata catalogues (0.5.1): Apple iTunes Search API
+https://performance-partners.apple.com/search-api
+MusicBrainz API (non-commercial use), core metadata licensing:
+https://musicbrainz.org/doc/About/Data_License
+https://musicbrainz.org/doc/MusicBrainz_API/FAQ
+Only metadata is used. No audio previews or artwork are fetched or bundled.

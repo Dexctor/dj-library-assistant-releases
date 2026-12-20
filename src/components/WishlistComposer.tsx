@@ -1,8 +1,9 @@
-import { useRef, useState } from "react";
+import { useRef, useState, useEffect, useId, type KeyboardEvent } from "react";
 import { Plus, Trash2, ArrowDown, ArrowUp } from "lucide-react";
 import { command } from "../api";
 import type { Entry, Playlist, Wanted } from "../types";
 import { Button } from "./ui/button";
+type Suggestion = Wanted & { id: string; detail: string };
 
 export function WishlistComposer({
   playlist,
@@ -32,20 +33,110 @@ export function WishlistComposer({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const artistRef = useRef<HTMLInputElement>(null);
+  const [suggestionsEnabled, setSuggestionsEnabled] = useState(() => {
+    try {
+      return localStorage.getItem("djla-music-suggestions") !== "off";
+    } catch {
+      return true;
+    }
+  });
+  const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
+  const [suggesting, setSuggesting] = useState(false);
+  const [searched, setSearched] = useState(false);
+  const [suggestionError, setSuggestionError] = useState("");
+  const [selectedSuggestion, setSelectedSuggestion] =
+    useState<Suggestion | null>(null);
+  const [focused, setFocused] = useState<"artist" | "title" | null>(null);
+  const [dismissed, setDismissed] = useState(false);
+  const [activeSuggestion, setActiveSuggestion] = useState(-1);
+  const listId = useId();
+  const canSuggest = artist.trim().length + title.trim().length >= 3;
+  const showSuggestions =
+    suggestionsEnabled &&
+    canSuggest &&
+    !!focused &&
+    !dismissed &&
+    !selectedSuggestion;
+  useEffect(() => {
+    let cancelled = false;
+    let started = false;
+    setSuggestions([]);
+    setSuggestionError("");
+    setActiveSuggestion(-1);
+    setSuggesting(false);
+    setSearched(false);
+    if (!suggestionsEnabled || !canSuggest || selectedSuggestion) return;
+    const timer = setTimeout(() => {
+      started = true;
+      setSuggesting(true);
+      void command("music_suggestions", { artist, title })
+        .then((result) => {
+          if (!cancelled) {
+            setSuggestions(result);
+            setSearched(true);
+          }
+        })
+        .catch((e) => {
+          if (!cancelled) setSuggestionError(String(e));
+        })
+        .finally(() => {
+          if (!cancelled) setSuggesting(false);
+        });
+    }, 750);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      if (started)
+        void command("cancel_music_suggestions", undefined).catch(() => {});
+    };
+  }, [artist, title, suggestionsEnabled, selectedSuggestion, canSuggest]);
+  const chooseSuggestion = (s: Suggestion) => {
+    setArtist(s.artist);
+    setTitle(s.title);
+    setSelectedSuggestion(s);
+    setDismissed(true);
+    setActiveSuggestion(-1);
+  };
+  const suggestionKeys = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.nativeEvent.isComposing || !showSuggestions) return;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      setDismissed(true);
+    } else if (
+      suggestions.length &&
+      (e.key === "ArrowDown" || e.key === "ArrowUp")
+    ) {
+      e.preventDefault();
+      setActiveSuggestion((i) =>
+        e.key === "ArrowDown"
+          ? Math.min(i + 1, suggestions.length - 1)
+          : Math.max(0, i - 1),
+      );
+    } else if (
+      e.key === "Enter" &&
+      activeSuggestion >= 0 &&
+      suggestions[activeSuggestion]
+    ) {
+      e.preventDefault();
+      chooseSuggestion(suggestions[activeSuggestion]);
+    }
+  };
   const add = () => {
-    if (!artist.trim() || !title.trim()) return;
+    if (!artist.trim() || !title.trim() || items.length >= 10000) return;
     setItems((p) => [
       ...p,
       {
         artist: artist.trim(),
         title: title.trim(),
-        duration: null,
-        isrc: "",
+        duration: selectedSuggestion?.duration ?? null,
+        isrc: selectedSuggestion?.isrc ?? "",
         path: null,
       },
     ]);
     setArtist("");
     setTitle("");
+    setSelectedSuggestion(null);
+    setDismissed(false);
     artistRef.current?.focus();
   };
   const save = async () => {
@@ -103,8 +194,27 @@ export function WishlistComposer({
           Artiste
           <input
             ref={artistRef}
+            role="combobox"
+            autoComplete="off"
+            aria-autocomplete="list"
+            aria-expanded={
+              focused === "artist" && showSuggestions && suggestions.length > 0
+            }
+            aria-controls={listId}
+            aria-activedescendant={
+              focused === "artist" && showSuggestions && activeSuggestion >= 0
+                ? `${listId}-${activeSuggestion}`
+                : undefined
+            }
+            onFocus={() => setFocused("artist")}
+            onBlur={() => setFocused(null)}
+            onKeyDown={suggestionKeys}
             value={artist}
-            onChange={(e) => setArtist(e.target.value)}
+            onChange={(e) => {
+              setArtist(e.target.value);
+              setSelectedSuggestion(null);
+              setDismissed(false);
+            }}
             placeholder="Nom de l’artiste"
             maxLength={1000}
             disabled={busy}
@@ -113,8 +223,27 @@ export function WishlistComposer({
         <label className="field">
           Titre
           <input
+            role="combobox"
+            autoComplete="off"
+            aria-autocomplete="list"
+            aria-expanded={
+              focused === "title" && showSuggestions && suggestions.length > 0
+            }
+            aria-controls={listId}
+            aria-activedescendant={
+              focused === "title" && showSuggestions && activeSuggestion >= 0
+                ? `${listId}-${activeSuggestion}`
+                : undefined
+            }
+            onFocus={() => setFocused("title")}
+            onBlur={() => setFocused(null)}
+            onKeyDown={suggestionKeys}
             value={title}
-            onChange={(e) => setTitle(e.target.value)}
+            onChange={(e) => {
+              setTitle(e.target.value);
+              setSelectedSuggestion(null);
+              setDismissed(false);
+            }}
             placeholder="Titre et version souhaitée"
             maxLength={1000}
             disabled={busy}
@@ -130,6 +259,81 @@ export function WishlistComposer({
           Ajouter le titre
         </Button>
       </form>
+      <label className="suggestion-setting">
+        <input
+          type="checkbox"
+          checked={suggestionsEnabled}
+          onChange={(e) => {
+            setSuggestionsEnabled(e.target.checked);
+            try {
+              localStorage.setItem(
+                "djla-music-suggestions",
+                e.target.checked ? "on" : "off",
+              );
+            } catch {
+              /* preference only */
+            }
+          }}
+        />
+        Suggestions Apple / MusicBrainz · envoie l’artiste et le titre au
+        catalogue en ligne
+      </label>
+      {showSuggestions && (
+        <div className="music-suggestions">
+          <p className="suggestion-heading" role="status">
+            {suggesting
+              ? "Recherche de suggestions…"
+              : suggestionError ||
+                (suggestions.length
+                  ? "Choisissez un titre pour remplir les deux champs · ↑ ↓ puis Entrée"
+                  : searched
+                    ? "Aucune suggestion trouvée. Corrigez la saisie ou ajoutez le titre librement."
+                    : "Les suggestions arrivent après une courte pause ; la saisie libre reste disponible.")}
+          </p>
+          <div
+            role="listbox"
+            id={listId}
+            aria-label="Suggestions de morceaux"
+            aria-busy={suggesting}
+          >
+            {suggestions.map((s, i) => (
+              <button
+                type="button"
+                role="option"
+                id={`${listId}-${i}`}
+                aria-selected={activeSuggestion === i}
+                tabIndex={-1}
+                key={s.id}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => chooseSuggestion(s)}
+                onMouseEnter={() => setActiveSuggestion(i)}
+              >
+                <span>
+                  <strong>{s.title}</strong>
+                  <small>
+                    {s.artist}
+                    {s.detail ? ` · ${s.detail}` : ""}
+                  </small>
+                </span>
+                <span className="suggestion-use">Utiliser</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {!showSuggestions && (
+        <div
+          id={listId}
+          role="listbox"
+          aria-label="Suggestions de morceaux"
+          hidden
+        />
+      )}
+      {selectedSuggestion && (
+        <p className="suggestion-confirmed" role="status">
+          Titre du catalogue sélectionné. Cliquez sur Ajouter le titre.
+        </p>
+      )}
       <div
         className="wishlist-items"
         tabIndex={0}

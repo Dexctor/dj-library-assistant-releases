@@ -18,6 +18,11 @@ import type {
   Wanted,
 } from "./types";
 type Commands = {
+  cancel_music_suggestions: { args: undefined; result: void };
+  music_suggestions: {
+    args: { artist: string; title: string };
+    result: (Wanted & { id: string; detail: string })[];
+  };
   save_wishlist: {
     args: { id: number | null; name: string; wanted: Wanted[] };
     result: ImportResult;

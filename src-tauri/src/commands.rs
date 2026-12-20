@@ -401,6 +401,17 @@ pub async fn extract_archive(
 pub fn spotify_configured() -> bool {
     spotify::client_id().is_some()
 }
+#[tauri::command]
+pub async fn music_suggestions(
+    artist: String,
+    title: String,
+) -> AppResult<Vec<crate::music_catalog::Suggestion>> {
+    crate::music_catalog::search(artist, title).await
+}
+#[tauri::command]
+pub fn cancel_music_suggestions() {
+    crate::music_catalog::cancel();
+}
 /// Connecte si besoin (navigateur), puis liste les playlists du compte.
 #[tauri::command]
 pub async fn spotify_playlists(
