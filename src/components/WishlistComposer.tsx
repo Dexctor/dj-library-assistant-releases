@@ -44,19 +44,14 @@ export function WishlistComposer({
   const [suggesting, setSuggesting] = useState(false);
   const [searched, setSearched] = useState(false);
   const [suggestionError, setSuggestionError] = useState("");
-  const [selectedSuggestion, setSelectedSuggestion] =
-    useState<Suggestion | null>(null);
+  const [addedMessage, setAddedMessage] = useState("");
   const [focused, setFocused] = useState<"artist" | "title" | null>(null);
   const [dismissed, setDismissed] = useState(false);
   const [activeSuggestion, setActiveSuggestion] = useState(-1);
   const listId = useId();
   const canSuggest = artist.trim().length + title.trim().length >= 3;
   const showSuggestions =
-    suggestionsEnabled &&
-    canSuggest &&
-    !!focused &&
-    !dismissed &&
-    !selectedSuggestion;
+    suggestionsEnabled && canSuggest && !!focused && !dismissed;
   useEffect(() => {
     let cancelled = false;
     let started = false;
@@ -65,7 +60,7 @@ export function WishlistComposer({
     setActiveSuggestion(-1);
     setSuggesting(false);
     setSearched(false);
-    if (!suggestionsEnabled || !canSuggest || selectedSuggestion) return;
+    if (!suggestionsEnabled || !canSuggest) return;
     const timer = setTimeout(() => {
       started = true;
       setSuggesting(true);
@@ -89,13 +84,25 @@ export function WishlistComposer({
       if (started)
         void command("cancel_music_suggestions", undefined).catch(() => {});
     };
-  }, [artist, title, suggestionsEnabled, selectedSuggestion, canSuggest]);
-  const chooseSuggestion = (s: Suggestion) => {
-    setArtist(s.artist);
-    setTitle(s.title);
-    setSelectedSuggestion(s);
-    setDismissed(true);
+  }, [artist, title, suggestionsEnabled, canSuggest]);
+  const appendItem = (wanted: Wanted) => {
+    if (busy || items.length >= 10000) return;
+    setItems((p) => (p.length < 10000 ? [...p, wanted] : p));
+    setArtist("");
+    setTitle("");
+    setDismissed(false);
     setActiveSuggestion(-1);
+    setAddedMessage(`Ajouté : ${wanted.title} — ${wanted.artist}`);
+    artistRef.current?.focus();
+  };
+  const chooseSuggestion = (s: Suggestion) => {
+    appendItem({
+      artist: s.artist,
+      title: s.title,
+      duration: s.duration,
+      isrc: s.isrc,
+      path: null,
+    });
   };
   const suggestionKeys = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.nativeEvent.isComposing || !showSuggestions) return;
@@ -123,21 +130,13 @@ export function WishlistComposer({
   };
   const add = () => {
     if (!artist.trim() || !title.trim() || items.length >= 10000) return;
-    setItems((p) => [
-      ...p,
-      {
-        artist: artist.trim(),
-        title: title.trim(),
-        duration: selectedSuggestion?.duration ?? null,
-        isrc: selectedSuggestion?.isrc ?? "",
-        path: null,
-      },
-    ]);
-    setArtist("");
-    setTitle("");
-    setSelectedSuggestion(null);
-    setDismissed(false);
-    artistRef.current?.focus();
+    appendItem({
+      artist: artist.trim(),
+      title: title.trim(),
+      duration: null,
+      isrc: "",
+      path: null,
+    });
   };
   const save = async () => {
     setBusy(true);
@@ -212,7 +211,6 @@ export function WishlistComposer({
             value={artist}
             onChange={(e) => {
               setArtist(e.target.value);
-              setSelectedSuggestion(null);
               setDismissed(false);
             }}
             placeholder="Nom de l’artiste"
@@ -241,7 +239,6 @@ export function WishlistComposer({
             value={title}
             onChange={(e) => {
               setTitle(e.target.value);
-              setSelectedSuggestion(null);
               setDismissed(false);
             }}
             placeholder="Titre et version souhaitée"
@@ -285,7 +282,7 @@ export function WishlistComposer({
               ? "Recherche de suggestions…"
               : suggestionError ||
                 (suggestions.length
-                  ? "Choisissez un titre pour remplir les deux champs · ↑ ↓ puis Entrée"
+                  ? "Choisissez un titre pour l’ajouter directement · ↑ ↓ puis Entrée"
                   : searched
                     ? "Aucune suggestion trouvée. Corrigez la saisie ou ajoutez le titre librement."
                     : "Les suggestions arrivent après une courte pause ; la saisie libre reste disponible.")}
@@ -304,6 +301,7 @@ export function WishlistComposer({
                 aria-selected={activeSuggestion === i}
                 tabIndex={-1}
                 key={s.id}
+                disabled={busy || items.length >= 10000}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => chooseSuggestion(s)}
                 onMouseEnter={() => setActiveSuggestion(i)}
@@ -315,7 +313,7 @@ export function WishlistComposer({
                     {s.detail ? ` · ${s.detail}` : ""}
                   </small>
                 </span>
-                <span className="suggestion-use">Utiliser</span>
+                <span className="suggestion-use">Ajouter</span>
               </button>
             ))}
           </div>
@@ -329,9 +327,9 @@ export function WishlistComposer({
           hidden
         />
       )}
-      {selectedSuggestion && (
+      {addedMessage && (
         <p className="suggestion-confirmed" role="status">
-          Titre du catalogue sélectionné. Cliquez sur Ajouter le titre.
+          {addedMessage}
         </p>
       )}
       <div

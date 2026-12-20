@@ -14,7 +14,7 @@ try {
     );
   const initial = await invoke("snapshot");
   assert.ok(
-    initial.data_dir.endsWith("fr.local.djlibraryassistant.catalogtest051"),
+    initial.data_dir.endsWith("fr.local.djlibraryassistant.catalogtest052"),
   );
   assert.equal(initial.playlists.length, 0);
   await page
@@ -37,13 +37,16 @@ try {
   await option.click();
   await expect(
     page.getByRole("combobox", { name: "Artiste", exact: true }),
-  ).toHaveValue(/Daft Punk/);
+  ).toHaveValue("");
+  await expect(
+    page.getByRole("combobox", { name: "Artiste", exact: true }),
+  ).toBeFocused();
   await expect(
     page.getByRole("combobox", { name: "Titre", exact: true }),
-  ).toHaveValue("Get Lucky");
-  await page
-    .getByRole("button", { name: "Ajouter le titre", exact: true })
-    .click();
+  ).toHaveValue("");
+  await expect(
+    page.getByText("1 titre(s) souhaité(s)", { exact: true }),
+  ).toBeVisible();
   await page
     .getByRole("button", { name: "Enregistrer ma playlist", exact: true })
     .click();

@@ -1,12 +1,14 @@
 # DJ Library Assistant
 
+**Version 0.5.2 — un clic sur une suggestion ajoute directement le morceau à la playlist en cours.** Les champs se vident et le curseur revient dans Artiste ; les flèches puis Entrée ajoutent aussi directement. La saisie manuelle conserve son bouton Ajouter le titre.
+
 **Version 0.5.1 — suggestions musicales pendant la saisie.** Le catalogue Apple/iTunes propose les artistes et titres à partir de quelques lettres, avec MusicBrainz en secours. Choisissez une proposition à la souris ou avec les flèches et Entrée. Les suggestions peuvent corriger certaines fautes et fonctionnent sans connexion Spotify. [Utilisation et vérifications](docs/SUGGESTIONS_MUSICALES.md).
 
 **Version 0.5.0 : créer une playlist sans fichiers → rechercher et télécharger sur Soulseek → exporter.** Saisissez les artistes et titres, ou choisissez vos morceaux likés Spotify. Le parcours principal se déroule dans trois étapes intégrées à la même page.
 
 Lire le [guide du nouveau parcours](docs/PREPARER_UN_SET.md) et le [compte rendu des vérifications](docs/VERIFICATION_0.5.0.md). L’application et le connecteur sont gratuits ; Spotify et Soulseek utilisent leurs comptes respectifs pour les fonctions connectées.
 
-Installeur local actuel : `release/Installer DJ Library Assistant.exe`. Exécutable portable actuel : `release/DJ Library Assistant 0.5.1.exe`. Pour recevoir les prochaines versions signées, utiliser le bouton **Vérifier les mises à jour** de l’application installée.
+Installeur local actuel : `release/Installer DJ Library Assistant.exe`. Exécutable portable actuel : `release/DJ Library Assistant 0.5.2.exe`. Pour recevoir les prochaines versions signées, utiliser le bouton **Vérifier les mises à jour** de l’application installée.
 
 ## Utiliser l’application
 

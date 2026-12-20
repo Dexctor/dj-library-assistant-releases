@@ -102,14 +102,12 @@ try {
   await page.screenshot({ path: ".verification/music-suggestions.png" });
   await title.press("ArrowDown");
   await title.press("Enter");
-  await expect(artist).toHaveValue("Daft Punk");
-  await expect(title).toHaveValue("Get Lucky");
+  await expect(artist).toHaveValue("");
+  await expect(title).toHaveValue("");
+  await expect(artist).toBeFocused();
   await expect(
-    page.getByText("0 titre(s) souhaité(s)", { exact: true }),
+    page.getByText("1 titre(s) souhaité(s)", { exact: true }),
   ).toBeVisible();
-  await page
-    .getByRole("button", { name: "Ajouter le titre", exact: true })
-    .click();
   await artist.fill("Offline");
   await title.fill("Libre");
   await expect(page.getByText(/Catalogue hors ligne/)).toBeVisible();
@@ -130,6 +128,12 @@ try {
   await page.waitForTimeout(2800);
   await expect(page.getByRole("option", { name: /Ancien/ })).toHaveCount(0);
   await page.getByRole("option", { name: /Nouveau/ }).click();
+  await expect(
+    page.getByText("3 titre(s) souhaité(s)", { exact: true }),
+  ).toBeVisible();
+  await expect(artist).toBeFocused();
+  await expect(title).toHaveValue("");
+  await artist.fill("Studio");
   await title.fill("Modifié librement");
   await page
     .getByRole("button", { name: "Ajouter le titre", exact: true })
@@ -155,8 +159,14 @@ try {
   assert.equal(saved.wanted[0].title, "Get Lucky");
   assert.equal(saved.wanted[0].duration, 248);
   assert.equal(saved.wanted[0].isrc, "SYNTHETIC");
-  assert.equal(saved.wanted[2].duration, null);
-  assert.equal(saved.wanted[2].isrc, "");
+  assert.equal(saved.wanted[2].duration, 248);
+  assert.equal(saved.wanted[2].isrc, "SYNTHETIC");
+  assert.equal(saved.wanted[3].duration, null);
+  assert.equal(saved.wanted[3].isrc, "");
+  assert.deepEqual(
+    saved.wanted.map((w) => w.title),
+    ["Get Lucky", "Libre", "Nouveau", "Modifié librement", "Saisie libre"],
+  );
   assert.deepEqual(errors, []);
   await page.reload();
   await expect(
@@ -167,6 +177,8 @@ try {
     synthetic: true,
     debounce: true,
     keyboard: true,
+    clickAddsImmediately: true,
+    focusReadyForNextTitle: true,
     staleResponsesIgnored: true,
     offlineManualEntry: true,
     disablePersisted: true,

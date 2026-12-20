@@ -1,6 +1,6 @@
 # DJ Library Assistant — préparer un set
 
-Guide de la version 0.5.1 · Windows 10/11 · Application gratuite
+Guide de la version 0.5.2 · Windows 10/11 · Application gratuite
 
 ## Le parcours en trois étapes
 
@@ -8,7 +8,7 @@ Vous pouvez commencer sans aucun fichier musical. La playlist contient d’abord
 
 ### 1. Playlist : choisir les morceaux
 
-Les champs Artiste et Titre proposent maintenant des suggestions des catalogues Apple/iTunes et MusicBrainz après une courte pause. Choisissez une proposition pour remplir les deux champs, puis ajoutez-la à votre playlist. Cette fonction ne demande pas de compte Spotify ; vous pouvez la désactiver avec la case sous les champs. [Guide des suggestions](SUGGESTIONS_MUSICALES.md).
+Les champs Artiste et Titre proposent des suggestions des catalogues Apple/iTunes et MusicBrainz après une courte pause. Cliquez sur une proposition pour ajouter directement le morceau à la liste ; les champs se vident et le curseur revient dans Artiste. Au clavier, utilisez les flèches puis Entrée. Cette fonction ne demande pas de compte Spotify ; vous pouvez la désactiver avec la case sous les champs. [Guide des suggestions](SUGGESTIONS_MUSICALES.md).
 
 À l’ouverture, utilisez **Créer une playlist**. Donnez-lui un nom, saisissez un **artiste** et un **titre**, puis cliquez sur **Ajouter le titre**. La touche Entrée ajoute aussi la saisie en cours. Répétez pour les autres morceaux.
 
