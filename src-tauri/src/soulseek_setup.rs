@@ -15,6 +15,7 @@ pub async fn automatic(
     let downloads = root.join("downloads");
     std::fs::create_dir_all(&data).map_err(|e| e.to_string())?;
     std::fs::create_dir_all(&downloads).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(data.join("incomplets")).map_err(|e| e.to_string())?;
     let keyfile = data.join("cle-api.txt");
     if let Ok(key) = std::fs::read_to_string(&keyfile)
         && let Ok(server) =
@@ -121,8 +122,14 @@ pub async fn automatic(
         .env("SLSKD_SLSK_PASSWORD", password)
         .current_dir(binary.parent().unwrap())
         .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null());
+        .stdout(
+            std::fs::File::create(data.join("demarrage.log"))
+                .map_err(|e| format!("Impossible de créer le journal de démarrage : {e}"))?,
+        )
+        .stderr(
+            std::fs::File::create(data.join("demarrage-erreur.log"))
+                .map_err(|e| format!("Impossible de créer le journal d’erreur : {e}"))?,
+        );
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -132,10 +139,12 @@ pub async fn automatic(
         .spawn()
         .map_err(|_| "Impossible de démarrer slskd.".to_string())?;
     for _ in 0..45 {
-        if child.try_wait().map_err(|e| e.to_string())?.is_some() {
-            return Err(
-                "slskd s’est arrêté. Vérifiez le port 5030 et les journaux du connecteur.".into(),
-            );
+        if let Some(exit) = child.try_wait().map_err(|e| e.to_string())? {
+            return Err(format!(
+                "slskd s’est arrêté (code {:?}). Le diagnostic est enregistré dans {} et demarrage-erreur.log.",
+                exit.code(),
+                data.join("demarrage.log").display()
+            ));
         }
         if let Ok(server) =
             soulseek::connect(service, "http://127.0.0.1:5030", &key, &downloads).await
@@ -152,6 +161,24 @@ pub async fn automatic(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn creates_incomplete_directory_before_starting_slskd() {
+        let directory = tempfile::tempdir().unwrap();
+        let service = std::sync::Arc::new(std::sync::Mutex::new(soulseek::Service::default()));
+        let _ = tauri::async_runtime::block_on(automatic(
+            &service,
+            directory.path(),
+            String::new(),
+            String::new(),
+        ));
+        assert!(
+            directory
+                .path()
+                .join("DJLibraryAssistant-slskd/automatique/incomplets")
+                .is_dir(),
+            "slskd requires every configured directory to exist before startup"
+        );
+    }
     #[test]
     fn no_installation_or_credential_file_without_account() {
         let directory = tempfile::tempdir().unwrap();

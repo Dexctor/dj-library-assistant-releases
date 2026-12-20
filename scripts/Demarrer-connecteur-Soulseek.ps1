@@ -8,6 +8,7 @@ try {
     $djConnectorConfig = Join-Path $djConnectorData 'slskd.yml'
     $djConnectorKeyFile = Join-Path $djConnectorData 'cle-api.txt'
     New-Item -ItemType Directory -Path $djConnectorRoot,$djConnectorData,$djConnectorDownloads -Force | Out-Null
+    New-Item -ItemType Directory -Path (Join-Path $djConnectorData 'incomplets') -Force | Out-Null
     $djExisting = Get-CimInstance Win32_Process -Filter "name='slskd.exe'" | Where-Object { $_.ExecutablePath -eq (Join-Path $djConnectorBinary 'slskd.exe') }
     if ($djExisting) { Write-Host 'Le connecteur est déjà démarré.' }
     else {
