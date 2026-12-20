@@ -1,5 +1,7 @@
 # DJ Library Assistant
 
+**Correction 0.4.2 :** le bouton **Connecter Soulseek** est accessible dès la première ouverture de Mes playlists, avant tout import. Les champs du compte s’ouvrent même avec une bibliothèque vide.
+
 **Version 0.4.1 — Soulseek en un clic.** Depuis Mes playlists → Soulseek, saisissez votre compte puis cliquez sur **Démarrer automatiquement** : DJ Assistant installe, configure et connecte le client tiers slskd. Les réglages manuels restent facultatifs. Choisissez ensuite les fichiers recherchés et confirmez le lot. Le [guide Soulseek](docs/SOULSEEK.md) précise les règles du réseau et les limites des vérifications. Le bouton **Vérifier les mises à jour** est visible dans la barre du haut ; l’installation conserve la vérification des signatures existante.
 
 Application Windows 10/11 de préparation musicale DJ. **Gratuite, locale et sans abonnement, API payante, compte, IA ou serveur distant.** React est embarqué dans la fenêtre Tauri ; Node et Vite ne sont nécessaires que pour développer et construire.

@@ -191,6 +191,12 @@ export function SoulseekDialog({
   return (
     <Dialog wide title="Soulseek — rechercher les manquants" onClose={close}>
       <section className="soul-connection">
+        {playlistId === null && (
+          <p>
+            Importez ou sélectionnez une playlist après la connexion pour
+            rechercher ses morceaux manquants.
+          </p>
+        )}
         <h3>Démarrage automatique</h3>
         <p>
           Le connecteur gratuit est téléchargé, installé, configuré et connecté

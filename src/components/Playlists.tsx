@@ -188,8 +188,11 @@ export function Playlists({
           </p>
         </div>
         <div className="actions">
-          <Button onClick={onSoulseek} disabled={active === null || loading}>
-            <Download size={16} /> Soulseek · {counts.missing} manquant(s)
+          <Button onClick={onSoulseek}>
+            <Download size={16} />{" "}
+            {active === null
+              ? "Connecter Soulseek"
+              : `Soulseek · ${counts.missing} manquant(s)`}
           </Button>
           {onSpotify && (
             <Button variant="default" onClick={onSpotify}>
