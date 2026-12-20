@@ -1,0 +1,12 @@
+[
+  {
+    "file": "release\\DJ Library Assistant.exe",
+    "bytes": 13189632,
+    "sha256": "063ef4770d35096550d669446a8c622510b1445dc693ba98bec85aa2ffae4dd0"
+  },
+  {
+    "file": "release\\Installer DJ Library Assistant.exe",
+    "bytes": 3417020,
+    "sha256": "4b874a94c67866d2c6a8bede86c737e9129be2a52267c7d5a1a6947a5bf0caf1"
+  }
+]

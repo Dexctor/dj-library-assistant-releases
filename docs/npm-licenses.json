@@ -1,0 +1,368 @@
+[
+  {
+    "name": "@axe-core/playwright",
+    "version": "4.14.0",
+    "license": "MPL-2.0",
+    "developmentOnly": true
+  },
+  {
+    "name": "@emnapi/core",
+    "version": "1.11.3",
+    "license": "MIT",
+    "developmentOnly": true
+  },
+  {
+    "name": "@emnapi/runtime",
+    "version": "1.11.3",
+    "license": "MIT",
+    "developmentOnly": true
+  },
+  {
+    "name": "@emnapi/wasi-threads",
+    "version": "1.2.3",
+    "license": "MIT",
+    "developmentOnly": true
+  },
+  {
+    "name": "@jridgewell/gen-mapping",
+    "version": "0.3.13",
+    "license": "MIT",
+    "developmentOnly": true
+  },
+  {
+    "name": "@jridgewell/remapping",
+    "version": "2.3.5",
+    "license": "MIT",
+    "developmentOnly": true
+  },
+  {
+    "name": "@jridgewell/resolve-uri",
+    "version": "3.1.3",
+    "license": "MIT",
+    "developmentOnly": true
+  },
+  {
+    "name": "@jridgewell/sourcemap-codec",
+    "version": "1.6.0",
+    "license": "MIT",
+    "developmentOnly": true
+  },
+  {
+    "name": "@jridgewell/trace-mapping",
+    "version": "0.3.31",
+    "license": "MIT",
+    "developmentOnly": true
+  },
+  {
+    "name": "@napi-rs/wasm-runtime",
+    "version": "1.2.2",
+    "license": "MIT",
+    "developmentOnly": true
+  },
+  {
+    "name": "@oxc-project/types",
+    "version": "0.156.0",
+    "license": "MIT",
+    "developmentOnly": true
+  },
+  {
+    "name": "@playwright/test",
+    "version": "1.65.1",
+    "license": "Apache-2.0",
+    "developmentOnly": true
+  },
+  {
+    "name": "@rolldown/binding-win32-x64-msvc",
+    "version": "1.2.19",
+    "license": "MIT",
+    "developmentOnly": true
+  },
+  {
+    "name": "@rolldown/pluginutils",
+    "version": "1.1.1",
+    "license": "MIT",
+    "developmentOnly": true
+  },
+  {
+    "name": "@tailwindcss/node",
+    "version": "4.3.5",
+    "license": "MIT",
+    "developmentOnly": true
+  },
+  {
+    "name": "@tailwindcss/oxide",
+    "version": "4.3.5",
+    "license": "MIT",
+    "developmentOnly": true
+  },
+  {
+    "name": "@tailwindcss/oxide-wasm32-wasi",
+    "version": "4.3.5",
+    "license": "MIT",
+    "developmentOnly": true
+  },
+  {
+    "name": "@tailwindcss/oxide-win32-x64-msvc",
+    "version": "4.3.5",
+    "license": "MIT",
+    "developmentOnly": true
+  },
+  {
+    "name": "@tailwindcss/vite",
+    "version": "4.3.5",
+    "license": "MIT",
+    "developmentOnly": true
+  },
+  {
+    "name": "@tanstack/react-virtual",
+    "version": "3.14.26",
+    "license": "MIT",
+    "developmentOnly": false
+  },
+  {
+    "name": "@tanstack/virtual-core",
+    "version": "3.19.11",
+    "license": "MIT",
+    "developmentOnly": false
+  },
+  {
+    "name": "@tauri-apps/api",
+    "version": "2.12.5",
+    "license": "Apache-2.0 OR MIT",
+    "developmentOnly": false
+  },
+  {
+    "name": "@tauri-apps/cli",
+    "version": "2.12.5",
+    "license": "Apache-2.0 OR MIT",
+    "developmentOnly": true
+  },
+  {
+    "name": "@tauri-apps/cli-win32-x64-msvc",
+    "version": "2.12.5",
+    "license": "Apache-2.0 OR MIT",
+    "developmentOnly": true
+  },
+  {
+    "name": "@tauri-apps/plugin-dialog",
+    "version": "2.8.4",
+    "license": "MIT OR Apache-2.0",
+    "developmentOnly": false
+  },
+  {
+    "name": "@tybys/wasm-util",
+    "version": "0.10.3",
+    "license": "MIT",
+    "developmentOnly": true
+  },
+  {
+    "name": "@types/react",
+    "version": "19.3.0",
+    "license": "MIT",
+    "developmentOnly": false
+  },
+  {
+    "name": "@types/react-dom",
+    "version": "19.3.0",
+    "license": "MIT",
+    "developmentOnly": true
+  },
+  {
+    "name": "@vitejs/plugin-react",
+    "version": "6.3.0",
+    "license": "MIT",
+    "developmentOnly": true
+  },
+  {
+    "name": "axe-core",
+    "version": "4.14.1",
+    "license": "MPL-2.0",
+    "developmentOnly": true
+  },
+  {
+    "name": "class-variance-authority",
+    "version": "0.7.1",
+    "license": "Apache-2.0",
+    "developmentOnly": false
+  },
+  {
+    "name": "clsx",
+    "version": "2.1.1",
+    "license": "MIT",
+    "developmentOnly": false
+  },
+  {
+    "name": "csstype",
+    "version": "3.2.4",
+    "license": "MIT",
+    "developmentOnly": false
+  },
+  {
+    "name": "detect-libc",
+    "version": "2.1.2",
+    "license": "Apache-2.0",
+    "developmentOnly": true
+  },
+  {
+    "name": "enhanced-resolve",
+    "version": "5.27.0",
+    "license": "MIT",
+    "developmentOnly": true
+  },
+  {
+    "name": "fdir",
+    "version": "6.5.0",
+    "license": "MIT",
+    "developmentOnly": true
+  },
+  {
+    "name": "graceful-fs",
+    "version": "4.2.12",
+    "license": "BlueOak-1.0.0",
+    "developmentOnly": true
+  },
+  {
+    "name": "jiti",
+    "version": "2.7.0",
+    "license": "MIT",
+    "developmentOnly": true
+  },
+  {
+    "name": "lightningcss",
+    "version": "1.33.0",
+    "license": "MPL-2.0",
+    "developmentOnly": true
+  },
+  {
+    "name": "lightningcss-win32-x64-msvc",
+    "version": "1.33.0",
+    "license": "MPL-2.0",
+    "developmentOnly": true
+  },
+  {
+    "name": "lucide-react",
+    "version": "1.74.0",
+    "license": "ISC",
+    "developmentOnly": false
+  },
+  {
+    "name": "magic-string",
+    "version": "1.4.5",
+    "license": "MIT",
+    "developmentOnly": true
+  },
+  {
+    "name": "nanoid",
+    "version": "3.3.20",
+    "license": "MIT",
+    "developmentOnly": true
+  },
+  {
+    "name": "picocolors",
+    "version": "1.1.1",
+    "license": "ISC",
+    "developmentOnly": true
+  },
+  {
+    "name": "picomatch",
+    "version": "4.0.7",
+    "license": "MIT",
+    "developmentOnly": true
+  },
+  {
+    "name": "playwright",
+    "version": "1.65.1",
+    "license": "Apache-2.0",
+    "developmentOnly": true
+  },
+  {
+    "name": "playwright-core",
+    "version": "1.65.1",
+    "license": "Apache-2.0",
+    "developmentOnly": true
+  },
+  {
+    "name": "postcss",
+    "version": "8.5.33",
+    "license": "MIT",
+    "developmentOnly": true
+  },
+  {
+    "name": "prettier",
+    "version": "3.10.1",
+    "license": "MIT",
+    "developmentOnly": true
+  },
+  {
+    "name": "react",
+    "version": "19.3.1",
+    "license": "MIT",
+    "developmentOnly": false
+  },
+  {
+    "name": "react-dom",
+    "version": "19.3.1",
+    "license": "MIT",
+    "developmentOnly": false
+  },
+  {
+    "name": "rolldown",
+    "version": "1.2.19",
+    "license": "MIT",
+    "developmentOnly": true
+  },
+  {
+    "name": "scheduler",
+    "version": "0.28.0",
+    "license": "MIT",
+    "developmentOnly": false
+  },
+  {
+    "name": "source-map-js",
+    "version": "1.2.2",
+    "license": "BSD-3-Clause",
+    "developmentOnly": true
+  },
+  {
+    "name": "tailwind-merge",
+    "version": "3.7.0",
+    "license": "MIT",
+    "developmentOnly": false
+  },
+  {
+    "name": "tailwindcss",
+    "version": "4.3.5",
+    "license": "MIT",
+    "developmentOnly": true
+  },
+  {
+    "name": "tapable",
+    "version": "2.3.4",
+    "license": "MIT",
+    "developmentOnly": true
+  },
+  {
+    "name": "tinyglobby",
+    "version": "0.2.17",
+    "license": "MIT",
+    "developmentOnly": true
+  },
+  {
+    "name": "tslib",
+    "version": "2.8.1",
+    "license": "0BSD",
+    "developmentOnly": true
+  },
+  {
+    "name": "typescript",
+    "version": "6.0.3",
+    "license": "Apache-2.0",
+    "developmentOnly": true
+  },
+  {
+    "name": "vite",
+    "version": "8.3.8",
+    "license": "MIT",
+    "developmentOnly": true
+  }
+]

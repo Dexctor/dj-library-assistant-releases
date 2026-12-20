@@ -1,0 +1,7 @@
+# Livraison 0.4.1
+
+- Démarrage Soulseek depuis le panneau : téléchargement explicite de slskd 0.26.2, contrôle SHA-256 de la publication, extraction bornée dans un nouveau dossier, configuration locale et démarrage en arrière-plan, connexion et dossier renseignés par l’application. Compte à saisir localement ; mot de passe transmis au processus, non enregistré dans les fichiers de configuration. L’instance déjà configurée peut être retrouvée sans recopier sa clé.
+- Bouton « Vérifier les mises à jour » dans la barre du haut. Résultat visible : version à jour, mise à jour disponible ou impossibilité de vérifier. La vérification des signatures existante est conservée.
+- 39 tests Rust réussis, Clippy sans avertissement, build TypeScript/Vite réussi. Un test vérifie l’absence d’installation et de fichier de configuration sans compte fourni. Fenêtre Windows de test : clic manuel sur le bouton de mise à jour, réponse « Votre application est à jour », formulaire de démarrage automatique visible.
+- Le démarrage et le téléchargement sur le véritable réseau Soulseek n’ont pas été essayés avec un compte réel. La vérification du parcours de téléchargement reste celle de 0.4.0, sur API locale et fichier synthétique.
+- Publication demandée par l’utilisateur : dépôt Dexctor/dj-library-assistant-releases, version 0.4.1, installeur signé pour le mécanisme de mise à jour existant et manifeste latest.json. Aucun secret de signature n’est publié dans les sources.

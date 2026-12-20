@@ -1,0 +1,1 @@
+{"identifier": "default", "description": "Fenêtre locale : dialogues de sélection et mises à jour signées", "windows": ["main"], "permissions": ["core:default", "dialog:allow-open", "updater:default", "process:allow-restart"]}

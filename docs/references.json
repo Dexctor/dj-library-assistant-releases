@@ -1,0 +1,58 @@
+[
+  {
+    "repo": "surco-app/surco",
+    "license": "NOASSERTION",
+    "updated": "2026-11-17T11:45:03Z",
+    "archived": false,
+    "url": "https://github.com/surco-app/surco"
+  },
+  {
+    "repo": "Marekkon5/onetagger",
+    "license": "GPL-3.0",
+    "updated": "2026-02-13T21:39:53Z",
+    "archived": false,
+    "url": "https://github.com/Marekkon5/onetagger"
+  },
+  {
+    "repo": "tommeng/DJMusicManager",
+    "license": "non declaree",
+    "updated": "2026-07-08T17:34:53Z",
+    "archived": false,
+    "url": "https://github.com/tommeng/DJMusicManager"
+  },
+  {
+    "repo": "pdeljanov/Symphonia",
+    "license": "MPL-2.0",
+    "updated": "2026-11-08T05:49:04Z",
+    "archived": false,
+    "url": "https://github.com/pdeljanov/Symphonia"
+  },
+  {
+    "repo": "Serial-ATA/lofty-rs",
+    "license": "Apache-2.0",
+    "updated": "2026-11-06T23:33:53Z",
+    "archived": false,
+    "url": "https://github.com/Serial-ATA/lofty-rs"
+  },
+  {
+    "repo": "HLLMR-VENTURES/stratum-dsp",
+    "license": "NOASSERTION",
+    "updated": "2025-12-19T02:09:48Z",
+    "archived": false,
+    "url": "https://github.com/HLLMR-VENTURES/stratum-dsp"
+  },
+  {
+    "repo": "RootInit/bpm-key",
+    "license": "Apache-2.0",
+    "updated": "2026-10-05T02:40:54Z",
+    "archived": false,
+    "url": "https://github.com/RootInit/bpm-key"
+  },
+  {
+    "repo": "acoustid/chromaprint",
+    "license": "NOASSERTION",
+    "updated": "2026-10-15T09:57:13Z",
+    "archived": false,
+    "url": "https://github.com/acoustid/chromaprint"
+  }
+]
