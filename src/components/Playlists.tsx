@@ -35,6 +35,7 @@ export function Playlists({
   onBulk,
   onReset,
   onOrganize,
+  embedded = false,
 }: {
   playlists: Playlist[];
   active: number | null;
@@ -49,6 +50,7 @@ export function Playlists({
   onBulk: (decisions: [number, number | null][]) => Promise<void>;
   onReset: (entry: number) => Promise<void>;
   onOrganize: () => void;
+  embedded?: boolean;
 }) {
   const [filter, setFilter] = useState("all");
   const [review, setReview] = useState<Entry | null>(null);
@@ -57,6 +59,10 @@ export function Playlists({
   const [busy, setBusy] = useState(false);
   const [decisionError, setDecisionError] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    setReview(null);
+    setFilter("all");
+  }, [active]);
 
   const byId = useMemo(() => new Map(tracks.map((t) => [t.id, t])), [tracks]);
   const filtered = useMemo(
@@ -144,8 +150,18 @@ export function Playlists({
   useEffect(() => {
     if (!review) return;
     const onKey = (ev: KeyboardEvent) => {
+      if (
+        embedded &&
+        !searchRef.current
+          ?.closest(".inline-panel")
+          ?.contains(document.activeElement)
+      )
+        return;
       const typing = document.activeElement === searchRef.current;
-      if (ev.key === "Enter" && chosen !== null) {
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        if (!busy) setReview(null);
+      } else if (ev.key === "Enter" && chosen !== null) {
         ev.preventDefault();
         void decide(chosen);
       } else if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
@@ -176,8 +192,120 @@ export function Playlists({
     ? filtered.filter((e) => e.status === review.status).length
     : 0;
 
+  useEffect(() => {
+    if (review) searchRef.current?.focus();
+  }, [review?.id]);
+  const reviewPanel = review && (
+    <Dialog
+      inline={embedded}
+      title={`Vérifier la correspondance${remaining > 1 ? ` · ${remaining} restant(s)` : ""}`}
+      wide
+      onClose={() => !busy && setReview(null)}
+    >
+      {decisionError && (
+        <div className="alert" role="alert">
+          {decisionError}
+        </div>
+      )}
+      <div className="review-target">
+        <strong>{review.title}</strong>
+        <span>
+          {review.artist || "Artiste inconnu"} · {duration(review.duration)}
+          {" · "}
+          <span className={`badge ${review.status}`}>
+            {statusLabel(review.status)}
+          </span>
+        </span>
+      </div>
+      <ul className="reasons">
+        {review.reasons.map((r, i) => (
+          <li key={i}>{r}</li>
+        ))}
+      </ul>
+      <label className="search">
+        <Search size={16} />
+        <input
+          ref={searchRef}
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Rechercher un autre fichier local… ( / )"
+          aria-label="Rechercher un fichier pour la correspondance"
+        />
+      </label>
+      <div className="candidate-list">
+        {candidates.map((t) => (
+          <label
+            className={`candidate ${chosen === t.id ? "chosen" : ""}`}
+            key={t.id}
+          >
+            <input
+              name="candidate"
+              type="radio"
+              value={t.id}
+              checked={chosen === t.id}
+              onChange={() => setChosen(t.id)}
+            />
+            <span className="truncate">
+              <strong>{t.title || filename(t.path)}</strong>
+              <small>
+                {t.artist || "Artiste inconnu"} · {duration(t.duration)} ·{" "}
+                {t.format}
+              </small>
+              <small className="truncate" title={t.path}>
+                {t.path}
+              </small>
+            </span>
+          </label>
+        ))}
+        {!candidates.length && (
+          <p className="muted">
+            Aucun candidat. Essayez le nom d’un fichier ou de l’artiste.
+          </p>
+        )}
+      </div>
+      <p className="footnote">
+        Raccourcis : <kbd>Entrée</kbd> valider · <kbd>↑</kbd>
+        <kbd>↓</kbd> choisir · <kbd>M</kbd> manquant · <kbd>S</kbd> passer ·{" "}
+        <kbd>/</kbd> rechercher · <kbd>Échap</kbd> fermer
+      </p>
+      <div className="dialog-actions">
+        <Button disabled={busy} onClick={() => void decide(null)}>
+          Signaler manquant
+        </Button>
+        {review.manual && (
+          <Button
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              try {
+                await onReset(review.id);
+                setReview(null);
+              } catch (e) {
+                setDecisionError(e instanceof Error ? e.message : String(e));
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            <RotateCcw size={14} /> Réinitialiser
+          </Button>
+        )}
+        <Button disabled={busy} onClick={goNext}>
+          <SkipForward size={14} /> Passer
+        </Button>
+        <Button
+          variant="default"
+          disabled={busy || chosen === null}
+          onClick={() => void decide(chosen)}
+        >
+          <Check size={15} /> Valider et suivant
+        </Button>
+      </div>
+    </Dialog>
+  );
+
   return (
-    <>
+    <div className="playlist-view">
       <div className="section-heading">
         <div>
           <p className="eyebrow">DU SOUHAIT AU FICHIER</p>
@@ -298,191 +426,90 @@ export function Playlists({
             </div>
           )}
 
-          {loading ? (
-            <p role="status" className="loading-line">
-              Analyse des correspondances locales…
-            </p>
-          ) : filtered.length ? (
-            <VirtualList
-              count={filtered.length}
-              label="Titres de la playlist"
-              header={
-                <div role="row" className="entry-grid">
-                  <span role="columnheader">N°</span>
-                  <span role="columnheader">MORCEAU RECHERCHÉ</span>
-                  <span role="columnheader">CORRESPONDANCE</span>
-                  <span role="columnheader">DURÉE</span>
-                  <span role="columnheader">ACTION</span>
+          <div
+            className={`review-layout ${embedded && review ? "has-review" : ""}`}
+          >
+            <div className="review-table">
+              {" "}
+              {loading ? (
+                <p role="status" className="loading-line">
+                  Analyse des correspondances locales…
+                </p>
+              ) : filtered.length ? (
+                <VirtualList
+                  count={filtered.length}
+                  label="Titres de la playlist"
+                  header={
+                    <div role="row" className="entry-grid">
+                      <span role="columnheader">N°</span>
+                      <span role="columnheader">MORCEAU RECHERCHÉ</span>
+                      <span role="columnheader">CORRESPONDANCE</span>
+                      <span role="columnheader">DURÉE</span>
+                      <span role="columnheader">ACTION</span>
+                    </div>
+                  }
+                  render={(i) => {
+                    const e = filtered[i];
+                    const t =
+                      e.track_id !== null ? byId.get(e.track_id) : undefined;
+                    return (
+                      <div className="entry-grid">
+                        <span role="cell" className="mono muted">
+                          {e.position + 1}
+                        </span>
+                        <div role="cell" className="truncate">
+                          <strong className="block truncate">{e.title}</strong>
+                          <small>{e.artist || "Artiste inconnu"}</small>
+                        </div>
+                        <div
+                          role="cell"
+                          className="truncate"
+                          title={e.reasons.join("\n")}
+                        >
+                          <span className={`badge ${e.status}`}>
+                            {statusLabel(e.status)}
+                            {e.manual ? " · manuel" : ""}
+                          </span>
+                          <small className="truncate">
+                            {t ? filename(t.path) : e.reasons[0]}
+                          </small>
+                        </div>
+                        <span role="cell" className="mono muted">
+                          {duration(e.duration)}
+                        </span>
+                        <span role="cell">
+                          <Button
+                            size="small"
+                            variant="ghost"
+                            onClick={() => open(e)}
+                          >
+                            Vérifier <ArrowUpRight size={13} />
+                          </Button>
+                        </span>
+                      </div>
+                    );
+                  }}
+                />
+              ) : (
+                <div className="empty compact">
+                  <h2>Aucun titre dans cette catégorie</h2>
+                  <Button onClick={() => setFilter("all")}>
+                    Afficher tous les titres
+                  </Button>
                 </div>
-              }
-              render={(i) => {
-                const e = filtered[i];
-                const t =
-                  e.track_id !== null ? byId.get(e.track_id) : undefined;
-                return (
-                  <div className="entry-grid">
-                    <span role="cell" className="mono muted">
-                      {e.position + 1}
-                    </span>
-                    <div role="cell" className="truncate">
-                      <strong className="block truncate">{e.title}</strong>
-                      <small>{e.artist || "Artiste inconnu"}</small>
-                    </div>
-                    <div
-                      role="cell"
-                      className="truncate"
-                      title={e.reasons.join("\n")}
-                    >
-                      <span className={`badge ${e.status}`}>
-                        {statusLabel(e.status)}
-                        {e.manual ? " · manuel" : ""}
-                      </span>
-                      <small className="truncate">
-                        {t ? filename(t.path) : e.reasons[0]}
-                      </small>
-                    </div>
-                    <span role="cell" className="mono muted">
-                      {duration(e.duration)}
-                    </span>
-                    <span role="cell">
-                      <Button
-                        size="small"
-                        variant="ghost"
-                        onClick={() => open(e)}
-                      >
-                        Vérifier <ArrowUpRight size={13} />
-                      </Button>
-                    </span>
-                  </div>
-                );
-              }}
-            />
-          ) : (
-            <div className="empty compact">
-              <h2>Aucun titre dans cette catégorie</h2>
-              <Button onClick={() => setFilter("all")}>
-                Afficher tous les titres
-              </Button>
+              )}
+              <div className="footnote">
+                Les remixes, edits et versions live demandent une validation
+                quand leur version diffère. Les fichiers sans tags sont reconnus
+                par leur nom (« Artiste - Titre »).
+              </div>
             </div>
-          )}
-
-          <div className="footnote">
-            Les remixes, edits et versions live demandent une validation quand
-            leur version diffère. Les fichiers sans tags sont reconnus par leur
-            nom (« Artiste - Titre »).
+            {embedded && reviewPanel}
           </div>
         </>
       )}
 
-      {review && (
-        <Dialog
-          title={`Vérifier la correspondance${remaining > 1 ? ` · ${remaining} restant(s)` : ""}`}
-          wide
-          onClose={() => !busy && setReview(null)}
-        >
-          {decisionError && (
-            <div className="alert" role="alert">
-              {decisionError}
-            </div>
-          )}
-          <div className="review-target">
-            <strong>{review.title}</strong>
-            <span>
-              {review.artist || "Artiste inconnu"} · {duration(review.duration)}
-              {" · "}
-              <span className={`badge ${review.status}`}>
-                {statusLabel(review.status)}
-              </span>
-            </span>
-          </div>
-          <ul className="reasons">
-            {review.reasons.map((r, i) => (
-              <li key={i}>{r}</li>
-            ))}
-          </ul>
-          <label className="search">
-            <Search size={16} />
-            <input
-              ref={searchRef}
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Rechercher un autre fichier local… ( / )"
-              aria-label="Rechercher un fichier pour la correspondance"
-            />
-          </label>
-          <div className="candidate-list">
-            {candidates.map((t) => (
-              <label
-                className={`candidate ${chosen === t.id ? "chosen" : ""}`}
-                key={t.id}
-              >
-                <input
-                  name="candidate"
-                  type="radio"
-                  value={t.id}
-                  checked={chosen === t.id}
-                  onChange={() => setChosen(t.id)}
-                />
-                <span className="truncate">
-                  <strong>{t.title || filename(t.path)}</strong>
-                  <small>
-                    {t.artist || "Artiste inconnu"} · {duration(t.duration)} ·{" "}
-                    {t.format}
-                  </small>
-                  <small className="truncate" title={t.path}>
-                    {t.path}
-                  </small>
-                </span>
-              </label>
-            ))}
-            {!candidates.length && (
-              <p className="muted">
-                Aucun candidat. Essayez le nom d’un fichier ou de l’artiste.
-              </p>
-            )}
-          </div>
-          <p className="footnote">
-            Raccourcis : <kbd>Entrée</kbd> valider · <kbd>↑</kbd>
-            <kbd>↓</kbd> choisir · <kbd>M</kbd> manquant · <kbd>S</kbd> passer ·{" "}
-            <kbd>/</kbd> rechercher · <kbd>Échap</kbd> fermer
-          </p>
-          <div className="dialog-actions">
-            <Button disabled={busy} onClick={() => void decide(null)}>
-              Signaler manquant
-            </Button>
-            {review.manual && (
-              <Button
-                disabled={busy}
-                onClick={async () => {
-                  setBusy(true);
-                  try {
-                    await onReset(review.id);
-                    setReview(null);
-                  } catch (e) {
-                    setDecisionError(
-                      e instanceof Error ? e.message : String(e),
-                    );
-                  } finally {
-                    setBusy(false);
-                  }
-                }}
-              >
-                <RotateCcw size={14} /> Réinitialiser
-              </Button>
-            )}
-            <Button disabled={busy} onClick={goNext}>
-              <SkipForward size={14} /> Passer
-            </Button>
-            <Button
-              variant="default"
-              disabled={busy || chosen === null}
-              onClick={() => void decide(chosen)}
-            >
-              <Check size={15} /> Valider et suivant
-            </Button>
-          </div>
-        </Dialog>
-      )}
-    </>
+      {!embedded && reviewPanel}
+    </div>
   );
 }

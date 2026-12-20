@@ -4,13 +4,16 @@ import { command } from "../api";
 import type { SpotifyPlaylist } from "../types";
 import { Button } from "./ui/button";
 import { Dialog } from "./ui/dialog";
+import { SpotifyLikes } from "./SpotifyLikes";
 
 export function SpotifyDialog({
   onClose,
   onImported,
+  embedded = false,
 }: {
   onClose: () => void;
   onImported: (id: number, message: string) => Promise<void>;
+  embedded?: boolean;
 }) {
   const [list, setList] = useState<SpotifyPlaylist[] | null>(null);
   const [connecting, setConnecting] = useState(false);
@@ -18,6 +21,7 @@ export function SpotifyDialog({
   const [search, setSearch] = useState("");
   const [error, setError] = useState("");
   const closed = useRef(false);
+  const [likesMode, setLikesMode] = useState(true);
 
   useEffect(() => {
     closed.current = false;
@@ -63,12 +67,36 @@ export function SpotifyDialog({
     p.name.toLowerCase().includes(search.toLowerCase()),
   );
 
+  if (likesMode)
+    return (
+      <Dialog
+        inline={embedded}
+        title="Choisir mes likes Spotify"
+        wide
+        onClose={onClose}
+      >
+        <SpotifyLikes
+          onPlaylists={() => setLikesMode(false)}
+          onSaved={async (id, message) => {
+            await onImported(id, message);
+            onClose();
+          }}
+        />
+      </Dialog>
+    );
   return (
     <Dialog
+      inline={embedded}
       title="Importer depuis Spotify"
       wide
       onClose={() => !importing && onClose()}
     >
+      <Button
+        disabled={!!importing || connecting}
+        onClick={() => setLikesMode(true)}
+      >
+        Mes morceaux likés
+      </Button>
       {error && (
         <div className="alert" role="alert">
           {error}
@@ -83,7 +111,7 @@ export function SpotifyDialog({
           </p>
           <p className="muted">
             Spotify donne la liste des titres, pas la musique : l’application
-            cherche ensuite ces titres dans vos fichiers.
+            permet ensuite de les rechercher sur Soulseek.
           </p>
           <div className="dialog-actions">
             <Button onClick={onClose}>Annuler</Button>

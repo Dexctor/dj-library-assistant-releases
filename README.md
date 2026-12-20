@@ -1,26 +1,18 @@
 # DJ Library Assistant
 
-**Correction 0.4.3 :** création du dossier des téléchargements incomplets avant le démarrage de slskd. Les sorties de démarrage sont conservées dans les journaux locaux pour faciliter le diagnostic.
+**Version 0.5.0 : créer une playlist sans fichiers → rechercher et télécharger sur Soulseek → exporter.** Saisissez les artistes et titres, ou choisissez vos morceaux likés Spotify. Le parcours principal se déroule dans trois étapes intégrées à la même page.
 
-**Correction 0.4.2 :** le bouton **Connecter Soulseek** est accessible dès la première ouverture de Mes playlists, avant tout import. Les champs du compte s’ouvrent même avec une bibliothèque vide.
+Lire le [guide du nouveau parcours](docs/PREPARER_UN_SET.md) et le [compte rendu des vérifications](docs/VERIFICATION_0.5.0.md). L’application et le connecteur sont gratuits ; Spotify et Soulseek utilisent leurs comptes respectifs pour les fonctions connectées.
 
-**Version 0.4.1 — Soulseek en un clic.** Depuis Mes playlists → Soulseek, saisissez votre compte puis cliquez sur **Démarrer automatiquement** : DJ Assistant installe, configure et connecte le client tiers slskd. Les réglages manuels restent facultatifs. Choisissez ensuite les fichiers recherchés et confirmez le lot. Le [guide Soulseek](docs/SOULSEEK.md) précise les règles du réseau et les limites des vérifications. Le bouton **Vérifier les mises à jour** est visible dans la barre du haut ; l’installation conserve la vérification des signatures existante.
-
-Application Windows 10/11 de préparation musicale DJ. **Gratuite, locale et sans abonnement, API payante, compte, IA ou serveur distant.** React est embarqué dans la fenêtre Tauri ; Node et Vite ne sont nécessaires que pour développer et construire.
+Installeur local actuel : `release/Installer DJ Library Assistant.exe`. Exécutable portable actuel : `release/DJ Library Assistant 0.5.0.exe`. Pour recevoir les prochaines versions signées, utiliser le bouton **Vérifier les mises à jour** de l’application installée.
 
 ## Utiliser l’application
 
-Consulter le [guide utilisateur PDF](docs/DJ%20Library%20Assistant%20-%20Guide%20utilisateur.pdf) pour la prise en main complète, les exemples et le dépannage. Une copie prête à partager se trouve dans le dossier `release/`, avec sa [version modifiable](docs/GUIDE_UTILISATEUR.md).
+1. **Playlist** : créez une liste artiste/titre sans fichiers, ou choisissez vos likes Spotify.
+2. **Compléter** : connectez Soulseek, recherchez les manquants, choisissez les versions et confirmez le lot.
+3. **Exporter** : choisissez une destination, vérifiez l’aperçu et confirmez les copies et le M3U8.
 
-Double-cliquer sur `release/DJ Library Assistant.exe`, ou lancer `release/Installer DJ Library Assistant.exe` pour installer l’application. Les mêmes fichiers de construction sont également dans `src-tauri/target/release/`.
-
-1. **Ma bibliothèque → Ajouter des dossiers** : sélectionner un ou plusieurs dossiers. Scan récursif MP3, WAV, FLAC et M4A, tags réels, cache taille/date, progression et annulation. Les erreurs sont conservées par fichier.
-2. **Mes playlists → Importer une playlist** : CSV UTF-8 avec en-têtes (virgule, point-virgule ou tabulation), correspondance de colonnes ; M3U/M3U8 UTF-8 avec chemins locaux. Durées CSV en secondes ou mm:ss, pas en millisecondes.
-3. **Correspondances → Vérifier** : consulter les raisons, choisir un autre fichier local ou signaler un titre manquant. Les décisions sont conservées et suivies lors du réimport du même fichier source, y compris les occurrences répétées.
-4. **Organisation** : choisir une playlist (titres présents et validés) ou la sélection de fichiers, un mode et un dossier de destination. Vérifier l’aperçu puis confirmer. Chaque export crée un **nouveau** sous-dossier, copie sans écrasement, vérifie BLAKE3 et écrit `playlist.m3u8`. L’ordre et les occurrences sont préservés dans la playlist ; les copies binaires identiques sont partagées.
-5. **Ma bibliothèque → Importer un ZIP** : vérifier l’aperçu puis choisir une destination. Seuls les fichiers audio sont extraits dans un nouveau dossier, puis scannés. Les limites sont réglables dans Paramètres pour la session.
-
-Les originaux ne sont ni modifiés ni supprimés. Un export interrompu reste dans son dossier avec `EXPORT_INCOMPLET.txt` ; une extraction incomplète porte `IMPORT_INCOMPLET.txt`. Le message d’erreur indique le problème. Aucun retour arrière ne supprime automatiquement les fichiers.
+Les outils de bibliothèque, CSV/M3U, ZIP, correspondances locales et organisation avancée restent accessibles. Vos originaux sont conservés.
 
 ## Développement et construction
 

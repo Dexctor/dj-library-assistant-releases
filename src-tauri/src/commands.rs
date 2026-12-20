@@ -225,6 +225,46 @@ pub async fn playlist_entries(id: i64, state: State<'_, AppState>) -> AppResult<
         .map_err(|e| e.to_string())?
 }
 #[tauri::command]
+pub async fn save_wishlist(
+    id: Option<i64>,
+    name: String,
+    wanted: Vec<Wanted>,
+    state: State<'_, AppState>,
+) -> AppResult<playlist::ImportResult> {
+    if id.is_some() {
+        let s = soulseek::status(&state.soulseek);
+        if s.progress.running
+            || s.queueing
+            || s.downloads
+                .iter()
+                .any(|d| !matches!(d.state.as_str(), "complete" | "failed" | "cancelled"))
+        {
+            return Err("Attendez la fin de la recherche et des téléchargements avant de modifier les titres.".into());
+        }
+    }
+    let p = state.db.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        playlist::save_wishlist(&mut db::open(&p)?, id, &name, &wanted)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+#[tauri::command]
+pub async fn spotify_liked(
+    force: bool,
+    offset: usize,
+    state: State<'_, AppState>,
+) -> AppResult<spotify::LikedPage> {
+    let attempt = state.spotify_attempt.fetch_add(1, Ordering::SeqCst) + 1;
+    let known = state.spotify.lock().unwrap().clone();
+    let session = match known.filter(|s| !force && s.valid()) {
+        Some(s) => s,
+        None => spotify::login(force, attempt, state.spotify_attempt.clone()).await?,
+    };
+    *state.spotify.lock().unwrap() = Some(session.clone());
+    spotify::liked(&session, offset).await
+}
+#[tauri::command]
 pub fn save_decision(
     entry_id: i64,
     track_id: Option<i64>,

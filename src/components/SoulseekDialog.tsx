@@ -43,12 +43,14 @@ export function SoulseekDialog({
   entries,
   onClose,
   onImported,
+  embedded = false,
 }: {
   open: boolean;
   playlistId: number | null;
   entries: Entry[];
   onClose: () => void;
   onImported: () => Promise<void>;
+  embedded?: boolean;
 }) {
   const [status, setStatus] = useState(empty);
   const [address, setAddress] = useState("http://127.0.0.1:5030");
@@ -62,7 +64,8 @@ export function SoulseekDialog({
   const [active, setActive] = useState<number | null>(null);
   const [choices, setChoices] = useState<Record<number, string>>({});
   const [confirm, setConfirm] = useState(false);
-  const [authorized, setAuthorized] = useState(false);
+  const [showConnection, setShowConnection] = useState(false);
+  const [customSelection, setCustomSelection] = useState(false);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [message, setMessage] = useState("");
   const imported = useRef(new Set<string>());
@@ -94,6 +97,7 @@ export function SoulseekDialog({
       setSelected(new Set(missing.slice(0, 500).map((e) => e.id)));
       setActive(missing[0]?.id ?? null);
       setConfirm(false);
+      setChoices({});
     } else {
       setSelected(
         (s) => new Set([...s].filter((id) => missing.some((e) => e.id === id))),
@@ -159,10 +163,13 @@ export function SoulseekDialog({
       );
       await apply(await command("soulseek_status", undefined));
     });
+  const searchIds = customSelection
+    ? [...selected]
+    : missing.slice(0, 500).map((e) => e.id);
   const start = () =>
     run(async () => {
       if (playlistId === null) return;
-      await command("soulseek_start", { playlistId, entryIds: [...selected] });
+      await command("soulseek_start", { playlistId, entryIds: searchIds });
       setChoices({});
       setConfirm(false);
       setMessage(
@@ -170,6 +177,13 @@ export function SoulseekDialog({
       );
       await apply(await command("soulseek_status", undefined));
     });
+  useEffect(() => {
+    setActive((current) =>
+      missing.some((e) => e.id === current)
+        ? current
+        : (missing[0]?.id ?? null),
+    );
+  }, [missing]);
   const results = useMemo(
     () => status.results.filter((f) => f.entry_id === active),
     [status.results, active],
@@ -184,81 +198,180 @@ export function SoulseekDialog({
   const searching = status.progress.running;
   const close = () => {
     setConfirm(false);
-    setAuthorized(false);
+
     onClose();
   };
   if (!open) return null;
   return (
-    <Dialog wide title="Soulseek — rechercher les manquants" onClose={close}>
-      <section className="soul-connection">
-        {playlistId === null && (
-          <p>
-            Importez ou sélectionnez une playlist après la connexion pour
-            rechercher ses morceaux manquants.
-          </p>
-        )}
-        <h3>Démarrage automatique</h3>
-        <p>
-          Le connecteur gratuit est téléchargé, installé, configuré et connecté
-          automatiquement. Aucun réglage de clé ou de dossier à copier.
-        </p>
-        <div className="form-grid">
-          <label className="field">
-            Identifiant Soulseek
-            <input
-              autoComplete="username"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-            />
-          </label>
-          <label className="field">
-            Mot de passe Soulseek
-            <input
-              type="password"
-              autoComplete="off"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-          </label>
-        </div>
-        <Button
-          variant="default"
-          disabled={busy || searching || status.queueing}
-          onClick={() =>
-            void run(async () => {
-              try {
-                const r = await command("soulseek_automatic", {
-                  username,
-                  password,
-                });
-                setRoot(r.downloadRoot);
-                setMessage(
-                  r.server.isLoggedIn
-                    ? "Soulseek est prêt."
-                    : "Connecteur démarré ; vérifiez la connexion de votre compte si la recherche échoue.",
-                );
-                await apply(await command("soulseek_status", undefined));
-              } finally {
-                setPassword("");
-              }
-            })
-          }
+    <Dialog
+      inline={embedded}
+      wide
+      title="Compléter les morceaux manquants"
+      onClose={close}
+    >
+      <div className="connection-status">
+        <span
+          className={status.configured ? "badge reliable" : "badge neutral"}
         >
-          {busy
-            ? "Installation / connexion en cours…"
-            : "Démarrer automatiquement"}
+          {status.configured
+            ? "Connecteur prêt"
+            : "Connexion nécessaire pour rechercher"}
+        </span>
+        <Button
+          size="small"
+          variant="ghost"
+          onClick={() => setShowConnection((v) => !v)}
+        >
+          {status.configured
+            ? "Réglages de connexion"
+            : showConnection
+              ? "Masquer"
+              : "Connecter Soulseek"}
         </Button>
-        <small>
-          Premier lancement : environ 56 Mo. Mot de passe utilisé uniquement
-          pour ce lancement. Si le connecteur tourne déjà, laissez les champs
-          vides pour le retrouver.
-        </small>
-      </section>
-      <p className="muted">
-        Connecteur gratuit pour slskd 0.26.2 ou compatible, installé séparément
-        sur ce PC. Votre compte et vos partages Soulseek se configurent dans
-        slskd.
-      </p>
+      </div>
+      {(!status.configured || showConnection) && (
+        <div className="connection-options">
+          {" "}
+          <section className="soul-connection">
+            {playlistId === null && (
+              <p>
+                Importez ou sélectionnez une playlist après la connexion pour
+                rechercher ses morceaux manquants.
+              </p>
+            )}
+            <h3>Démarrage automatique</h3>
+            <p>
+              Le connecteur gratuit est téléchargé, installé, configuré et
+              connecté automatiquement. Aucun réglage de clé ou de dossier à
+              copier.
+            </p>
+            <div className="form-grid">
+              <label className="field">
+                Identifiant Soulseek
+                <input
+                  autoComplete="username"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                />
+              </label>
+              <label className="field">
+                Mot de passe Soulseek
+                <input
+                  type="password"
+                  autoComplete="off"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+              </label>
+            </div>
+            <Button
+              variant="default"
+              disabled={busy || searching || status.queueing}
+              onClick={() =>
+                void run(async () => {
+                  try {
+                    const r = await command("soulseek_automatic", {
+                      username,
+                      password,
+                    });
+                    setRoot(r.downloadRoot);
+                    setMessage(
+                      r.server.isLoggedIn
+                        ? "Soulseek est prêt."
+                        : "Connecteur démarré ; vérifiez la connexion de votre compte si la recherche échoue.",
+                    );
+                    await apply(await command("soulseek_status", undefined));
+                  } finally {
+                    setPassword("");
+                  }
+                })
+              }
+            >
+              {busy
+                ? "Installation / connexion en cours…"
+                : "Démarrer automatiquement"}
+            </Button>
+            <small>
+              Premier lancement : environ 56 Mo. Mot de passe utilisé uniquement
+              pour ce lancement. Si le connecteur tourne déjà, laissez les
+              champs vides pour le retrouver.
+            </small>
+          </section>
+          <details className="soul-connection">
+            <summary>
+              Réglages avancés · connexion manuelle{" "}
+              {status.configured ? "· configurée" : ""}
+            </summary>
+            <label className="field">
+              Adresse slskd
+              <input
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
+                placeholder="http://127.0.0.1:5030"
+                spellCheck={false}
+              />
+            </label>
+            <label className="field">
+              Clé API slskd (conservée uniquement pendant cette session)
+              <input
+                type="password"
+                autoComplete="off"
+                value={key}
+                onChange={(e) => setKey(e.target.value)}
+                spellCheck={false}
+              />
+            </label>
+            <div className="field">
+              <span>Dossier downloads configuré dans slskd</span>
+              <Button
+                onClick={() =>
+                  void run(async () => {
+                    const [p] = await folders();
+                    if (p) setRoot(p);
+                  })
+                }
+              >
+                <FolderOpen size={15} />
+                {root
+                  ? "Changer de dossier"
+                  : "Choisir le même dossier que dans slskd"}
+              </Button>
+              <small className="path-line">
+                {root ||
+                  "Ce chemin doit correspondre exactement à directories.downloads dans slskd."}
+              </small>
+            </div>
+            <div className="actions">
+              <Button
+                disabled={busy || searching || status.queueing || !key || !root}
+                onClick={connect}
+              >
+                Tester et connecter
+              </Button>
+              {status.configured && (
+                <Button
+                  disabled={busy || searching || status.queueing}
+                  onClick={() =>
+                    void run(async () => {
+                      await command("soulseek_disconnect", undefined);
+                      setServer("");
+                      await apply(await command("soulseek_status", undefined));
+                    })
+                  }
+                >
+                  Oublier la clé de session
+                </Button>
+              )}
+            </div>
+            {server && <p role="status">{server}</p>}
+            <p className="footnote">
+              Installation et configuration : voir SOULSEEK.md dans le dossier
+              de livraison. Aucune connexion au réseau n’est faite par DJ
+              Assistant sans votre demande ; slskd gère sa propre connexion.
+            </p>
+          </details>
+        </div>
+      )}
       {error && (
         <div className="alert" role="alert">
           {error}
@@ -269,348 +382,297 @@ export function SoulseekDialog({
           {message}
         </div>
       )}
-      <details className="soul-connection">
-        <summary>
-          Réglages avancés · connexion manuelle{" "}
-          {status.configured ? "· configurée" : ""}
-        </summary>
-        <label className="field">
-          Adresse slskd
-          <input
-            value={address}
-            onChange={(e) => setAddress(e.target.value)}
-            placeholder="http://127.0.0.1:5030"
-            spellCheck={false}
-          />
-        </label>
-        <label className="field">
-          Clé API slskd (conservée uniquement pendant cette session)
-          <input
-            type="password"
-            autoComplete="off"
-            value={key}
-            onChange={(e) => setKey(e.target.value)}
-            spellCheck={false}
-          />
-        </label>
-        <div className="field">
-          <span>Dossier downloads configuré dans slskd</span>
-          <Button
-            onClick={() =>
-              void run(async () => {
-                const [p] = await folders();
-                if (p) setRoot(p);
-              })
-            }
-          >
-            <FolderOpen size={15} />
-            {root
-              ? "Changer de dossier"
-              : "Choisir le même dossier que dans slskd"}
-          </Button>
-          <small className="path-line">
-            {root ||
-              "Ce chemin doit correspondre exactement à directories.downloads dans slskd."}
-          </small>
-        </div>
-        <div className="actions">
-          <Button
-            disabled={busy || searching || status.queueing || !key || !root}
-            onClick={connect}
-          >
-            Tester et connecter
-          </Button>
-          {status.configured && (
-            <Button
-              disabled={busy || searching || status.queueing}
-              onClick={() =>
-                void run(async () => {
-                  await command("soulseek_disconnect", undefined);
-                  setServer("");
-                  await apply(await command("soulseek_status", undefined));
-                })
-              }
+
+      {status.configured &&
+        (!confirm ? (
+          <div className="soul-content-grid">
+            <section
+              className="soul-section"
+              aria-labelledby="soul-search-title"
             >
-              Oublier la clé de session
-            </Button>
-          )}
-        </div>
-        {server && <p role="status">{server}</p>}
-        <p className="footnote">
-          Installation et configuration : voir SOULSEEK.md dans le dossier de
-          livraison. Aucune connexion au réseau n’est faite par DJ Assistant
-          sans votre demande ; slskd gère sa propre connexion.
-        </p>
-      </details>
-      {!confirm ? (
-        <>
-          <section className="soul-section" aria-labelledby="soul-search-title">
-            <h3 id="soul-search-title">1. Rechercher les morceaux manquants</h3>
-            <p>
-              {missing.length} titre(s) manquant(s) dans cette playlist.
-              Sélectionnez jusqu’à 500 titres. Un résultat n’est jamais une
-              garantie de la bonne version.
-            </p>
-            <div className="actions">
-              <Button
-                size="small"
-                disabled={searching || busy}
-                onClick={() =>
-                  setSelected(new Set(missing.slice(0, 500).map((e) => e.id)))
-                }
+              <h3 id="soul-search-title">Rechercher les manquants</h3>
+              <p>
+                {missing.length} titre(s) manquant(s) dans cette playlist.
+                Jusqu’à 500 titres par recherche. Un résultat n’est jamais une
+                garantie de la bonne version.
+              </p>
+              <details
+                open={customSelection}
+                className="advanced-options"
+                onToggle={(e) => setCustomSelection(e.currentTarget.open)}
               >
-                Sélectionner {Math.min(500, missing.length)} titre(s)
-              </Button>
-              <Button
-                size="small"
-                disabled={searching || busy}
-                onClick={() => setSelected(new Set())}
-              >
-                Tout désélectionner
-              </Button>
-            </div>
-            <div
-              className="soul-wanted"
-              tabIndex={0}
-              aria-label="Titres manquants à rechercher"
-            >
-              {missing.map((e) => (
-                <div key={e.id} className="soul-wanted-row">
-                  <input
-                    type="checkbox"
-                    aria-label={`Rechercher ${e.title}`}
-                    checked={selected.has(e.id)}
+                <summary>Choisir certains titres uniquement</summary>{" "}
+                <div className="actions">
+                  <Button
+                    size="small"
                     disabled={searching || busy}
-                    onChange={() =>
-                      setSelected((previous) => {
-                        const s = new Set(previous);
-                        if (s.has(e.id)) s.delete(e.id);
-                        else s.add(e.id);
-                        return s;
+                    onClick={() =>
+                      setSelected(
+                        new Set(missing.slice(0, 500).map((e) => e.id)),
+                      )
+                    }
+                  >
+                    Sélectionner {Math.min(500, missing.length)} titre(s)
+                  </Button>
+                  <Button
+                    size="small"
+                    disabled={searching || busy}
+                    onClick={() => setSelected(new Set())}
+                  >
+                    Tout désélectionner
+                  </Button>
+                </div>
+                <div
+                  className="soul-wanted"
+                  tabIndex={0}
+                  aria-label="Titres manquants à rechercher"
+                >
+                  {missing.map((e) => (
+                    <div key={e.id} className="soul-wanted-row">
+                      <input
+                        type="checkbox"
+                        aria-label={`Rechercher ${e.title}`}
+                        checked={selected.has(e.id)}
+                        disabled={searching || busy}
+                        onChange={() =>
+                          setSelected((previous) => {
+                            const s = new Set(previous);
+                            if (s.has(e.id)) s.delete(e.id);
+                            else s.add(e.id);
+                            return s;
+                          })
+                        }
+                      />
+                      <span className="truncate">
+                        {e.artist} — {e.title}
+                      </span>
+                      <button
+                        type="button"
+                        className={`soul-result-link ${active === e.id ? "active" : ""}`}
+                        aria-label={`Résultats pour ${e.title}`}
+                        onClick={() => setActive(e.id)}
+                      >
+                        {
+                          status.results.filter((f) => f.entry_id === e.id)
+                            .length
+                        }{" "}
+                        résultat(s)
+                      </button>
+                    </div>
+                  ))}
+                  {!missing.length && (
+                    <p className="muted">
+                      Aucun titre manquant. Les fichiers reçus apparaissent dans
+                      la bibliothèque et dans votre playlist après leur
+                      vérification.
+                    </p>
+                  )}
+                </div>
+              </details>
+              <div className="actions">
+                <Button
+                  variant="default"
+                  disabled={
+                    !status.configured ||
+                    busy ||
+                    searching ||
+                    status.queueing ||
+                    !searchIds.length ||
+                    searchIds.length > 500
+                  }
+                  onClick={start}
+                >
+                  <Search size={15} /> Rechercher {searchIds.length} titre(s)
+                </Button>
+                {searching && (
+                  <Button
+                    onClick={() =>
+                      void run(async () => {
+                        await command("soulseek_stop", undefined);
                       })
                     }
-                  />
-                  <span className="truncate">
-                    {e.artist} — {e.title}
-                  </span>
-                  <button
-                    type="button"
-                    className={`soul-result-link ${active === e.id ? "active" : ""}`}
-                    aria-label={`Résultats pour ${e.title}`}
-                    onClick={() => setActive(e.id)}
                   >
-                    {status.results.filter((f) => f.entry_id === e.id).length}{" "}
-                    résultat(s)
-                  </button>
+                    <Square size={13} /> Arrêter la recherche
+                  </Button>
+                )}
+              </div>
+              {status.progress.total > 0 && (
+                <div className="soul-progress" role="status">
+                  <span>
+                    {status.progress.processed} / {status.progress.total}{" "}
+                    recherches {searching ? "· en cours" : "· terminées"}
+                  </span>
+                  <small>{status.progress.current}</small>
+                  <progress
+                    max={status.progress.total}
+                    value={status.progress.processed}
+                  />
+                </div>
+              )}
+              {status.progress.error && (
+                <div className="alert" role="alert">
+                  {status.progress.error}
+                </div>
+              )}
+            </section>
+            <section
+              className="soul-section"
+              aria-labelledby="soul-results-title"
+            >
+              <h3 id="soul-results-title">Choisir les bonnes versions</h3>
+              <p>
+                Choisissez un morceau, puis une version. Comparez version,
+                durée, format et source. Aucun fichier n’est sélectionné
+                automatiquement.
+              </p>
+              <label className="field">
+                Morceau à compléter
+                <select
+                  value={active ?? ""}
+                  onChange={(e) => setActive(Number(e.target.value))}
+                >
+                  <option value="" disabled>
+                    Choisir un titre
+                  </option>
+                  {missing.map((e) => (
+                    <option key={e.id} value={e.id}>
+                      {e.artist} — {e.title} ·{" "}
+                      {status.results.filter((f) => f.entry_id === e.id).length}{" "}
+                      résultat(s)
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div
+                className="soul-results"
+                tabIndex={0}
+                aria-label="Fichiers trouvés"
+              >
+                {results.map((f) => (
+                  <label
+                    className={`candidate ${choices[f.entry_id] === f.token ? "chosen" : ""}`}
+                    key={f.token}
+                  >
+                    <input
+                      type="radio"
+                      name={`soul-candidate-${f.entry_id}`}
+                      checked={choices[f.entry_id] === f.token}
+                      onChange={() =>
+                        setChoices((previous) => ({
+                          ...previous,
+                          [f.entry_id]: f.token,
+                        }))
+                      }
+                    />
+                    <span className="truncate">
+                      <strong>{filename(f.filename)}</strong>
+                      <small>
+                        {bytes(f.size)} · {duration(f.duration)} ·{" "}
+                        {f.bitrate
+                          ? `${f.bitrate} kb/s`
+                          : "Débit non renseigné"}{" "}
+                        ·{" "}
+                        {f.free_slot
+                          ? "Source disponible"
+                          : `${f.queue} en attente`}
+                      </small>
+                      <small
+                        className="truncate"
+                        title={`${f.username} : ${f.filename}`}
+                      >
+                        {f.username} · {f.filename}
+                      </small>
+                    </span>
+                  </label>
+                ))}
+                {!results.length && (
+                  <p className="muted">
+                    {searching
+                      ? "Recherche en cours…"
+                      : "Aucun résultat pour ce titre. Essayez plus tard, ou vérifiez son artiste et son titre."}
+                  </p>
+                )}
+              </div>
+              <div className="actions">
+                <span className="muted">
+                  {chosen.length} fichier(s) choisi(s) ·{" "}
+                  {bytes(chosen.reduce((n, f) => n + f.size, 0))}
+                </span>
+                <Button
+                  variant="default"
+                  disabled={
+                    busy ||
+                    searching ||
+                    status.queueing ||
+                    !chosen.length ||
+                    chosen.length > 100
+                  }
+                  onClick={() => {
+                    setConfirm(true);
+                  }}
+                >
+                  Vérifier le lot avant téléchargement
+                </Button>
+              </div>
+            </section>
+          </div>
+        ) : (
+          <section className="soul-section">
+            <h3>Confirmer les {chosen.length} téléchargements</h3>
+            <p>
+              {bytes(chosen.reduce((n, f) => n + f.size, 0))} seront demandés à
+              slskd. Chaque fichier utilisera un nouveau sous-dossier dans le
+              dossier downloads.
+            </p>
+            <div className="copy-preview">
+              {chosen.map((f) => (
+                <div key={f.token}>
+                  <strong>{f.title}</strong>
+                  <small>
+                    {f.username} · {f.filename} · {bytes(f.size)}
+                  </small>
                 </div>
               ))}
-              {!missing.length && (
-                <p className="muted">
-                  Aucun titre manquant. Les fichiers reçus apparaissent dans la
-                  bibliothèque et dans votre playlist après leur vérification.
-                </p>
-              )}
             </div>
-            <div className="actions">
-              <Button
-                variant="default"
-                disabled={
-                  !status.configured ||
-                  busy ||
-                  searching ||
-                  status.queueing ||
-                  !selected.size ||
-                  selected.size > 500
-                }
-                onClick={start}
-              >
-                <Search size={15} /> Rechercher {selected.size} titre(s)
-              </Button>
-              {searching && (
-                <Button
-                  onClick={() =>
-                    void run(async () => {
-                      await command("soulseek_stop", undefined);
-                    })
-                  }
-                >
-                  <Square size={13} /> Arrêter la recherche
-                </Button>
-              )}
-            </div>
-            {status.progress.total > 0 && (
-              <div className="soul-progress" role="status">
-                <span>
-                  {status.progress.processed} / {status.progress.total}{" "}
-                  recherches {searching ? "· en cours" : "· terminées"}
-                </span>
-                <small>{status.progress.current}</small>
-                <progress
-                  max={status.progress.total}
-                  value={status.progress.processed}
-                />
-              </div>
-            )}
-            {status.progress.error && (
-              <div className="alert" role="alert">
-                {status.progress.error}
-              </div>
-            )}
-          </section>
-          <section
-            className="soul-section"
-            aria-labelledby="soul-results-title"
-          >
-            <h3 id="soul-results-title">2. Choisir les fichiers</h3>
-            <p>
-              Choisissez un titre via « résultats », puis un seul fichier.
-              Comparez version, durée, format et source. Aucun fichier n’est
-              sélectionné automatiquement.
+            <p className="footnote">
+              Confirmez les fichiers choisis ci-dessus. Téléchargez uniquement
+              les fichiers pour lesquels vous disposez de l’autorisation
+              requise.
             </p>
-            {active !== null && (
-              <p>
-                <strong>
-                  {entries.find((e) => e.id === active)?.title ||
-                    "Titre sélectionné"}
-                </strong>
-              </p>
-            )}
-            <div
-              className="soul-results"
-              tabIndex={0}
-              aria-label="Fichiers trouvés"
-            >
-              {results.map((f) => (
-                <label
-                  className={`candidate ${choices[f.entry_id] === f.token ? "chosen" : ""}`}
-                  key={f.token}
-                >
-                  <input
-                    type="radio"
-                    name={`soul-candidate-${f.entry_id}`}
-                    checked={choices[f.entry_id] === f.token}
-                    onChange={() =>
-                      setChoices((previous) => ({
-                        ...previous,
-                        [f.entry_id]: f.token,
-                      }))
-                    }
-                  />
-                  <span className="truncate">
-                    <strong>{filename(f.filename)}</strong>
-                    <small>
-                      {bytes(f.size)} · {duration(f.duration)} ·{" "}
-                      {f.bitrate ? `${f.bitrate} kb/s` : "Débit non renseigné"}{" "}
-                      ·{" "}
-                      {f.free_slot
-                        ? "Source disponible"
-                        : `${f.queue} en attente`}
-                    </small>
-                    <small
-                      className="truncate"
-                      title={`${f.username} : ${f.filename}`}
-                    >
-                      {f.username} · {f.filename}
-                    </small>
-                  </span>
-                </label>
-              ))}
-              {!results.length && (
-                <p className="muted">
-                  {searching
-                    ? "Recherche en cours…"
-                    : "Aucun résultat pour ce titre. Essayez plus tard, ou vérifiez son artiste et son titre."}
-                </p>
-              )}
-            </div>
-            <div className="actions">
-              <span className="muted">
-                {chosen.length} fichier(s) choisi(s) ·{" "}
-                {bytes(chosen.reduce((n, f) => n + f.size, 0))}
-              </span>
+            <div className="dialog-actions">
+              <Button disabled={busy} onClick={() => setConfirm(false)}>
+                Retour aux résultats
+              </Button>
               <Button
                 variant="default"
-                disabled={
-                  busy ||
-                  searching ||
-                  status.queueing ||
-                  !chosen.length ||
-                  chosen.length > 100
+                disabled={busy}
+                onClick={() =>
+                  void run(async () => {
+                    const n = await command("soulseek_queue", {
+                      tokens: chosen.map((f) => f.token),
+                      confirmed: true,
+                    });
+                    setConfirm(false);
+                    setChoices({});
+                    setMessage(
+                      `${n} fichier(s) transmis au connecteur. Consultez le suivi ci-dessous.`,
+                    );
+                    await apply(await command("soulseek_status", undefined));
+                  })
                 }
-                onClick={() => {
-                  setAuthorized(false);
-                  setConfirm(true);
-                }}
               >
-                Vérifier le lot avant téléchargement
+                <Download size={15} /> Confirmer et télécharger le lot
               </Button>
             </div>
           </section>
-        </>
-      ) : (
-        <section className="soul-section">
-          <h3>Confirmer les {chosen.length} téléchargements</h3>
-          <p>
-            {bytes(chosen.reduce((n, f) => n + f.size, 0))} seront demandés à
-            slskd. Chaque fichier utilisera un nouveau sous-dossier dans le
-            dossier downloads.
-          </p>
-          <div className="copy-preview">
-            {chosen.map((f) => (
-              <div key={f.token}>
-                <strong>{f.title}</strong>
-                <small>
-                  {f.username} · {f.filename} · {bytes(f.size)}
-                </small>
-              </div>
-            ))}
-          </div>
-          <label className="soul-permission">
-            <input
-              type="checkbox"
-              checked={authorized}
-              onChange={(e) => setAuthorized(e.target.checked)}
-            />
-            <span>
-              Je valide ces fichiers et dispose de l’autorisation de les
-              télécharger. Les règles Soulseek s’appliquent, y compris pour un
-              usage personnel.
-            </span>
-          </label>
-          <div className="dialog-actions">
-            <Button disabled={busy} onClick={() => setConfirm(false)}>
-              Retour aux résultats
-            </Button>
-            <Button
-              variant="default"
-              disabled={!authorized || busy}
-              onClick={() =>
-                void run(async () => {
-                  const n = await command("soulseek_queue", {
-                    tokens: chosen.map((f) => f.token),
-                    confirmed: authorized,
-                  });
-                  setConfirm(false);
-                  setChoices({});
-                  setMessage(
-                    `${n} fichier(s) transmis au connecteur. Consultez le suivi ci-dessous.`,
-                  );
-                  await apply(await command("soulseek_status", undefined));
-                })
-              }
-            >
-              <Download size={15} /> Confirmer et télécharger le lot
-            </Button>
-          </div>
-        </section>
-      )}
+        ))}
       {status.downloads.length > 0 && (
         <section
           className="soul-section"
           aria-labelledby="soul-transfers-title"
         >
           <div className="soul-section-title">
-            <h3 id="soul-transfers-title">3. Suivi des téléchargements</h3>
+            <h3 id="soul-transfers-title">Téléchargements</h3>
             <Button
               size="small"
               disabled={busy || !status.configured}

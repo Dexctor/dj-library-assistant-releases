@@ -28,6 +28,109 @@ pub struct ImportResult {
     pub added: usize,
     pub removed: usize,
 }
+/// A wishlist owns metadata only. Retained rows keep their IDs and download history.
+pub fn save_wishlist(
+    db: &mut Connection,
+    id: Option<i64>,
+    name: &str,
+    wanted: &[Wanted],
+) -> AppResult<ImportResult> {
+    if name.trim().is_empty() || name.len() > 200 || wanted.len() > 10_000 {
+        return Err("Donnez un nom (200 caractères maximum) et au plus 10 000 titres.".into());
+    }
+    if wanted.iter().any(|w| {
+        w.artist.trim().is_empty()
+            || w.title.trim().is_empty()
+            || w.artist.len() > 1000
+            || w.title.len() > 1000
+            || w.path.is_some()
+            || w.duration.is_some_and(|d| !d.is_finite() || d <= 0.0)
+    }) {
+        return Err(
+            "Chaque titre doit avoir un artiste et un titre, sans chemin de fichier.".into(),
+        );
+    }
+    let tx = db.transaction().map_err(|e| e.to_string())?;
+    let id = match id {
+        Some(id) => {
+            let source: String = tx
+                .query_row("SELECT source FROM playlists WHERE id=?1", [id], |r| {
+                    r.get(0)
+                })
+                .map_err(|e| e.to_string())?;
+            if !source.starts_with("wishlist:") {
+                return Err(
+                    "Créez une nouvelle playlist pour modifier cette sélection importée.".into(),
+                );
+            }
+            tx.execute(
+                "UPDATE playlists SET name=?1 WHERE id=?2",
+                params![name.trim(), id],
+            )
+            .map_err(|e| e.to_string())?;
+            id
+        }
+        None => {
+            tx.execute(
+                "INSERT INTO playlists(name,source) VALUES(?1,?2)",
+                params![
+                    name.trim(),
+                    format!("wishlist:{}", crate::organizer::unique_token())
+                ],
+            )
+            .map_err(|e| e.to_string())?;
+            tx.last_insert_rowid()
+        }
+    };
+    let mut old: HashMap<String, VecDeque<i64>> = HashMap::new();
+    {
+        let mut stmt = tx
+            .prepare("SELECT identity,id FROM entries WHERE playlist_id=?1 ORDER BY position")
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))
+            .map_err(|e| e.to_string())?;
+        for row in rows {
+            let (key, id) = row.map_err(|e| e.to_string())?;
+            old.entry(key).or_default().push_back(id);
+        }
+    }
+    let mut added = 0;
+    tx.execute(
+        "UPDATE entries SET position=-position-1 WHERE playlist_id=?1",
+        [id],
+    )
+    .map_err(|e| e.to_string())?;
+    for (position, w) in wanted.iter().enumerate() {
+        let mut w = w.clone();
+        w.artist = w.artist.trim().into();
+        w.title = w.title.trim().into();
+        let key = identity(&w);
+        if let Some(entry) = old.get_mut(&key).and_then(VecDeque::pop_front) {
+            tx.execute(
+                "UPDATE entries SET position=?1 WHERE id=?2",
+                params![position as i64, entry],
+            )
+            .map_err(|e| e.to_string())?;
+        } else {
+            tx.execute("INSERT INTO entries(playlist_id,position,identity,artist,title,duration,isrc,path) VALUES(?1,?2,?3,?4,?5,?6,?7,NULL)",params![id,position as i64,key,w.artist,w.title,w.duration,w.isrc]).map_err(|e|e.to_string())?;
+            added += 1;
+        }
+    }
+    let mut removed = 0;
+    for entry in old.values().flatten() {
+        tx.execute("DELETE FROM entries WHERE id=?1", [entry])
+            .map_err(|e| e.to_string())?;
+        removed += 1;
+    }
+    tx.commit().map_err(|e| e.to_string())?;
+    Ok(ImportResult {
+        playlist_id: id,
+        count: wanted.len(),
+        added,
+        removed,
+    })
+}
 fn text(path: &Path) -> AppResult<String> {
     if std::fs::metadata(path).map_err(|e| e.to_string())?.len() > MAX_IMPORT {
         return Err("Playlist trop volumineuse (maximum 20 Mio).".into());
@@ -429,6 +532,36 @@ fn store_decision(db: &Connection, entry: i64, track: Option<i64>) -> AppResult<
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn wishlist_without_files_preserves_ids_and_decisions_when_reordered() {
+        let mut c = Connection::open_in_memory().unwrap();
+        db::migrate(&c).unwrap();
+        let a = Wanted {
+            artist: "Studio".into(),
+            title: "Original".into(),
+            ..Default::default()
+        };
+        let b = Wanted {
+            title: "Second".into(),
+            ..a.clone()
+        };
+        let r = save_wishlist(&mut c, None, "Mon set", &[a.clone(), b.clone()]).unwrap();
+        let first = entries(&c, r.playlist_id).unwrap();
+        assert!(
+            first
+                .iter()
+                .all(|e| e.status == "missing" && e.wanted.path.is_none())
+        );
+        decide(&c, first[0].id, None).unwrap();
+        save_wishlist(&mut c, Some(r.playlist_id), "Renommé", &[b, a]).unwrap();
+        let reordered = entries(&c, r.playlist_id).unwrap();
+        assert_eq!(reordered[1].id, first[0].id);
+        assert!(reordered[1].manual);
+        assert!(save_wishlist(&mut c, None, "x", &[Wanted::default()]).is_err());
+        assert_eq!(list(&c).unwrap().len(), 1);
+        save_wishlist(&mut c, Some(r.playlist_id), "Vide", &[]).unwrap();
+        assert!(entries(&c, r.playlist_id).unwrap().is_empty());
+    }
     #[test]
     fn removed_local_file_is_not_reliably_matched() {
         let c = Connection::open_in_memory().unwrap();

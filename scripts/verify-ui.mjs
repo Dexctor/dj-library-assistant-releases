@@ -11,17 +11,23 @@ try {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("http://127.0.0.1:1420");
+  await mkdir(".verification", { recursive: true });
+  await page.screenshot({ path: ".verification/preparation-empty.png" });
   const reports = [];
   for (const name of [
-    "Tableau de bord",
+    "Préparer un set",
     "Ma bibliothèque",
-    "Mes playlists",
-    "Correspondances",
-    "Organisation",
     "Paramètres",
+    "Tableau de bord",
+    "Organisation",
   ]) {
+    console.log("Checking", name);
+    if (["Tableau de bord", "Organisation"].includes(name))
+      await page
+        .locator(".advanced-navigation")
+        .evaluate((e) => (e.open = true));
     await page
-      .locator("nav")
+      .getByRole("navigation")
       .getByRole("button", { name, exact: true })
       .click();
     const r = await new AxeBuilder({ page }).analyze();
@@ -46,14 +52,26 @@ try {
     }
     await page.setViewportSize({ width: 1360, height: 900 });
   }
-  await mkdir(".verification", { recursive: true });
+  await page
+    .getByRole("navigation")
+    .getByRole("button", { name: "Préparer un set", exact: true })
+    .click();
+  await page.getByRole("button", { name: /02 Compléter/ }).click();
+  const connection = await new AxeBuilder({ page }).analyze();
+  reports.push({
+    page: "Soulseek connection",
+    violations: connection.violations.map((v) => ({
+      id: v.id,
+      nodes: v.nodes.map((n) => n.target),
+    })),
+  });
   await writeFile(
     ".verification/ui-report.json",
     JSON.stringify({ reports, errors }, null, 2),
   );
   console.log(JSON.stringify({ reports, errors }, null, 2));
   assert.deepEqual(errors, []);
-  assert.ok(reports.every((r) => r.violations.length === 0));
+  assert.ok(reports.every((r) => !r.violations.length));
 } finally {
   await browser.close();
 }

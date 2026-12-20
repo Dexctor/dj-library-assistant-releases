@@ -10,12 +10,14 @@ export function ImportDialog({
   onClose,
   onImported,
   onError,
+  embedded = false,
 }: {
   path: string;
   preview: CsvPreview | null;
   onClose: () => void;
   onImported: (id: number, message: string) => Promise<void>;
   onError: (e: unknown) => void;
+  embedded?: boolean;
 }) {
   const [name, setName] = useState(filename(path).replace(/\.[^.]+$/, ""));
   const auto = (patterns: string[], fallback: number) =>
@@ -58,6 +60,7 @@ export function ImportDialog({
   };
   return (
     <Dialog
+      inline={embedded}
       title="Importer une playlist"
       onClose={() => !busy && onClose()}
       wide
@@ -74,37 +77,40 @@ export function ImportDialog({
             importez. Durées acceptées en secondes, mm:ss ou millisecondes
             (exports Spotify).
           </p>
-          <div className="form-grid">
-            {(
-              [
-                { key: "artist", label: "Artiste", optional: false },
-                { key: "title", label: "Titre", optional: false },
-                { key: "duration", label: "Durée", optional: true },
-                { key: "isrc", label: "ISRC", optional: true },
-              ] as const
-            ).map((f) => (
-              <label className="field" key={f.key}>
-                {f.label}
-                <select
-                  value={map[f.key] ?? ""}
-                  onChange={(e) =>
-                    setMap({
-                      ...map,
-                      [f.key]:
-                        e.target.value === "" ? null : Number(e.target.value),
-                    })
-                  }
-                >
-                  {f.optional && <option value="">Non renseigné</option>}
-                  {preview.headers.map((h, i) => (
-                    <option key={i} value={i}>
-                      {h || `Colonne ${i + 1}`}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ))}
-          </div>
+          <details className="advanced-options">
+            <summary>Modifier les colonnes détectées</summary>{" "}
+            <div className="form-grid">
+              {(
+                [
+                  { key: "artist", label: "Artiste", optional: false },
+                  { key: "title", label: "Titre", optional: false },
+                  { key: "duration", label: "Durée", optional: true },
+                  { key: "isrc", label: "ISRC", optional: true },
+                ] as const
+              ).map((f) => (
+                <label className="field" key={f.key}>
+                  {f.label}
+                  <select
+                    value={map[f.key] ?? ""}
+                    onChange={(e) =>
+                      setMap({
+                        ...map,
+                        [f.key]:
+                          e.target.value === "" ? null : Number(e.target.value),
+                      })
+                    }
+                  >
+                    {f.optional && <option value="">Non renseigné</option>}
+                    {preview.headers.map((h, i) => (
+                      <option key={i} value={i}>
+                        {h || `Colonne ${i + 1}`}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ))}
+            </div>
+          </details>{" "}
           <div className="preview-csv">
             <table>
               <thead>

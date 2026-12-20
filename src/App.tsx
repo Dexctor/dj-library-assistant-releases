@@ -52,6 +52,12 @@ import { Feedback } from "./components/Feedback";
 
 import { SpotifyDialog } from "./components/SpotifyDialog";
 import { SoulseekDialog } from "./components/SoulseekDialog";
+import { WishlistComposer } from "./components/WishlistComposer";
+
+import {
+  PreparationWorkspace,
+  type PreparationStage,
+} from "./components/PreparationWorkspace";
 
 import { getVersion } from "@tauri-apps/api/app";
 
@@ -90,7 +96,7 @@ const nav = [
 
   { id: "library", label: "Ma bibliothèque", icon: LibraryIcon },
 
-  { id: "playlists", label: "Mes playlists", icon: ListMusic },
+  { id: "playlists", label: "Préparer un set", icon: ListMusic },
 
   { id: "organize", label: "Organisation", icon: FolderOutput },
 
@@ -100,7 +106,9 @@ const nav = [
 ] as const;
 
 export default function App() {
-  const [page, setPage] = useState<Page>("dashboard");
+  const [page, setPage] = useState<Page>("playlists");
+  const [preparationStage, setPreparationStage] =
+    useState<PreparationStage>("playlist");
 
   const [data, setData] = useState(initial);
 
@@ -115,6 +123,8 @@ export default function App() {
   const [busy, setBusy] = useState(false);
 
   const [active, setActive] = useState<number | null>(null);
+  const [composing, setComposing] = useState(false);
+  const [editing, setEditing] = useState<number | null>(null);
 
   const [entries, setEntries] = useState<Entry[]>([]);
 
@@ -145,7 +155,7 @@ export default function App() {
   const [spotifyReady, setSpotifyReady] = useState(false);
 
   const [spotifyOpen, setSpotifyOpen] = useState(false);
-  const [soulseekOpen, setSoulseekOpen] = useState(false);
+
   const [updateRequest, setUpdateRequest] = useState(0);
   const [checkingUpdates, setCheckingUpdates] = useState(false);
 
@@ -293,6 +303,10 @@ export default function App() {
           ? await command("csv_preview", { path })
           : null;
 
+        setPage("playlists");
+        setPreparationStage("playlist");
+        setComposing(false);
+        setSpotifyOpen(false);
         setImporting({ path, preview });
       }
     } catch (e) {
@@ -364,28 +378,66 @@ export default function App() {
         <p className="nav-label">ESPACE DE TRAVAIL</p>
 
         <nav aria-label="Navigation principale">
-          {nav.map((n) => (
-            <button
-              key={n.id}
+          {nav
+            .filter((n) => ["playlists", "library", "settings"].includes(n.id))
+            .sort(
+              (a, b) =>
+                ["playlists", "library", "settings"].indexOf(a.id) -
+                ["playlists", "library", "settings"].indexOf(b.id),
+            )
+            .map((n) => (
+              <button
+                key={n.id}
 
-              className={`nav-item ${page === n.id ? "active" : ""}`}
+                className={`nav-item ${page === n.id ? "active" : ""}`}
 
-              onClick={() => setPage(n.id)}
+                onClick={() => setPage(n.id)}
 
-              aria-current={page === n.id ? "page" : undefined}
-            >
-              <n.icon size={18} />
+                aria-current={page === n.id ? "page" : undefined}
+              >
+                <n.icon size={18} />
 
-              <span>{n.label}</span>
+                <span>{n.label}</span>
 
-              {n.id === "library" && data.tracks.length > 0 && (
-                <span className="nav-count" aria-hidden="true">
-                  {data.tracks.length}
-                </span>
-              )}
-            </button>
-          ))}
+                {n.id === "library" && data.tracks.length > 0 && (
+                  <span className="nav-count" aria-hidden="true">
+                    {data.tracks.length}
+                  </span>
+                )}
+              </button>
+            ))}
         </nav>
+        <details className="advanced-navigation">
+          <summary>Outils avancés</summary>
+          <nav aria-label="Outils avancés">
+            {" "}
+            {nav
+              .filter(
+                (n) => !["playlists", "library", "settings"].includes(n.id),
+              )
+              .map((n) => (
+                <button
+                  key={n.id}
+
+                  className={`nav-item ${page === n.id ? "active" : ""}`}
+
+                  onClick={() => setPage(n.id)}
+
+                  aria-current={page === n.id ? "page" : undefined}
+                >
+                  <n.icon size={18} />
+
+                  <span>{n.label}</span>
+
+                  {n.id === "library" && data.tracks.length > 0 && (
+                    <span className="nav-count" aria-hidden="true">
+                      {data.tracks.length}
+                    </span>
+                  )}
+                </button>
+              ))}
+          </nav>
+        </details>
 
         <div className="sidebar-bottom">
           <div className="local-status">
@@ -756,66 +808,202 @@ export default function App() {
             />
           )}
 
-          {page === "playlists" && (
-            <Playlists
-              playlists={data.playlists}
-
-              active={active}
-
-              setActive={setActive}
-
-              entries={entries}
-
-              loading={loadingEntries}
-
-              tracks={data.tracks}
-
+          <div hidden={page !== "playlists"}>
+            <PreparationWorkspace
+              stage={preparationStage}
+              onStage={(stage) => {
+                setPreparationStage(stage);
+              }}
+              name={data.playlists.find((p) => p.id === active)?.name || ""}
+              total={entries.length}
+              present={entries.filter((e) => e.status === "reliable").length}
+              review={entries.filter((e) => e.status === "review").length}
+              missing={entries.filter((e) => e.status === "missing").length}
               onImport={() => void onImport()}
-              onSoulseek={() => setSoulseekOpen(true)}
-
-              onSpotify={spotifyReady ? () => setSpotifyOpen(true) : undefined}
-
-              onDecision={async (entryId, trackId) => {
-                try {
-                  await command("save_decision", { entryId, trackId });
-
-                  await loadEntries();
-                } catch (e) {
-                  fail(e);
-
-                  throw e;
-                }
+              onCreate={() => {
+                setSpotifyOpen(false);
+                setImporting(null);
+                setEditing(null);
+                setComposing(true);
+                setPreparationStage("playlist");
               }}
-
-              onBulk={async (decisions) => {
-                try {
-                  const n = await command("save_decisions", { decisions });
-
-                  setNotice(
-                    `${n} correspondance(s) validée(s). Modifiables avec « Vérifier ».`,
-                  );
-
-                  await loadEntries();
-                } catch (e) {
-                  fail(e);
-                }
+              onSpotify={() => {
+                setComposing(false);
+                setImporting(null);
+                setSpotifyOpen(true);
+                setPreparationStage("playlist");
               }}
+              onScan={() => void onScan()}
+              imports={
+                <>
+                  {" "}
+                  {(composing || !data.playlists.length) &&
+                    !spotifyOpen &&
+                    !importing && (
+                      <WishlistComposer
+                        key={editing ?? "new"}
+                        playlist={data.playlists.find((p) => p.id === editing)}
+                        entries={editing === active ? entries : []}
+                        onCancel={() => setComposing(false)}
+                        onSaved={async (id) => {
+                          setActive(id);
+                          setComposing(false);
+                          setEditing(null);
+                          await done(
+                            "Playlist enregistrée. Passez à Compléter pour chercher les titres sur Soulseek.",
+                          );
+                        }}
+                      />
+                    )}
+                  {spotifyOpen && (
+                    <SpotifyDialog
+                      embedded
+                      onClose={() => setSpotifyOpen(false)}
 
-              onReset={async (entryId) => {
-                try {
-                  await command("reset_decision", { entryId });
+                      onImported={async (id, message) => {
+                        setActive(id);
 
-                  await loadEntries();
-                } catch (e) {
-                  fail(e);
+                        setPage("playlists");
+                        setPreparationStage("playlist");
 
-                  throw e;
-                }
-              }}
+                        await done(message);
+                      }}
+                    />
+                  )}
+                  {importing && (
+                    <ImportDialog
+                      embedded
+                      {...importing}
 
-              onOrganize={() => organize(active)}
+                      onClose={() => setImporting(null)}
+
+                      onError={fail}
+
+                      onImported={async (id, message) => {
+                        setActive(id);
+
+                        setPage("playlists");
+                        setPreparationStage("playlist");
+
+                        await done(message);
+                      }}
+                    />
+                  )}
+                </>
+              }
+              playlist={
+                <div
+                  hidden={
+                    composing ||
+                    !data.playlists.length ||
+                    spotifyOpen ||
+                    !!importing
+                  }
+                >
+                  {data.playlists
+                    .find((p) => p.id === active)
+                    ?.source.startsWith("wishlist:") && (
+                    <Button
+                      disabled={loadingEntries}
+                      onClick={() => {
+                        setEditing(active);
+                        setComposing(true);
+                      }}
+                    >
+                      Modifier les titres de cette playlist
+                    </Button>
+                  )}
+                  <Playlists
+                    embedded
+                    playlists={data.playlists}
+
+                    active={active}
+
+                    setActive={setActive}
+
+                    entries={entries}
+
+                    loading={loadingEntries}
+
+                    tracks={data.tracks}
+
+                    onImport={() => void onImport()}
+                    onSoulseek={() => {
+                      setPreparationStage("complete");
+                    }}
+
+                    onSpotify={
+                      spotifyReady ? () => setSpotifyOpen(true) : undefined
+                    }
+
+                    onDecision={async (entryId, trackId) => {
+                      try {
+                        await command("save_decision", { entryId, trackId });
+
+                        await loadEntries();
+                      } catch (e) {
+                        fail(e);
+
+                        throw e;
+                      }
+                    }}
+
+                    onBulk={async (decisions) => {
+                      try {
+                        const n = await command("save_decisions", {
+                          decisions,
+                        });
+
+                        setNotice(
+                          `${n} correspondance(s) validée(s). Modifiables avec « Vérifier ».`,
+                        );
+
+                        await loadEntries();
+                      } catch (e) {
+                        fail(e);
+                      }
+                    }}
+
+                    onReset={async (entryId) => {
+                      try {
+                        await command("reset_decision", { entryId });
+
+                        await loadEntries();
+                      } catch (e) {
+                        fail(e);
+
+                        throw e;
+                      }
+                    }}
+
+                    onOrganize={() => setPreparationStage("export")}
+                  />
+                </div>
+              }
+              completion={
+                <SoulseekDialog
+                  embedded
+                  open={page === "playlists" && preparationStage === "complete"}
+                  playlistId={active}
+                  entries={entries}
+                  onClose={() => setPreparationStage("playlist")}
+                  onImported={reload}
+                />
+              }
+              exporter={
+                <Organizer
+                  embedded
+                  key={active ?? "empty"}
+                  tracks={data.tracks}
+                  selected={selected}
+                  playlists={data.playlists}
+                  initialPlaylist={active}
+                  onError={fail}
+                  onDone={done}
+                />
+              }
             />
-          )}
+          </div>
 
           {page === "organize" && (
             <Organizer
@@ -1027,45 +1215,6 @@ export default function App() {
           </span>
         </footer>
       </div>
-
-      <SoulseekDialog
-        open={soulseekOpen}
-        playlistId={active}
-        entries={entries}
-        onClose={() => setSoulseekOpen(false)}
-        onImported={reload}
-      />
-      {spotifyOpen && (
-        <SpotifyDialog
-          onClose={() => setSpotifyOpen(false)}
-
-          onImported={async (id, message) => {
-            setActive(id);
-
-            setPage("playlists");
-
-            await done(message);
-          }}
-        />
-      )}
-
-      {importing && (
-        <ImportDialog
-          {...importing}
-
-          onClose={() => setImporting(null)}
-
-          onError={fail}
-
-          onImported={async (id, message) => {
-            setActive(id);
-
-            setPage("playlists");
-
-            await done(message);
-          }}
-        />
-      )}
 
       <UpdateDialog
         blocked={progress.running}

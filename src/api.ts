@@ -15,8 +15,17 @@ import type {
   ReceivedNote,
   SpotifyPlaylist,
   SoulseekStatus,
+  Wanted,
 } from "./types";
 type Commands = {
+  save_wishlist: {
+    args: { id: number | null; name: string; wanted: Wanted[] };
+    result: ImportResult;
+  };
+  spotify_liked: {
+    args: { force: boolean; offset: number };
+    result: { items: Wanted[]; total: number; next_offset: number | null };
+  };
   soulseek_automatic: {
     args: { username: string; password: string };
     result: {

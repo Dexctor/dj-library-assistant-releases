@@ -20,7 +20,7 @@ use std::{
 };
 
 const API: &str = "https://api.spotify.com/v1";
-const SCOPES: &str = "playlist-read-private playlist-read-collaborative";
+const SCOPES: &str = "playlist-read-private playlist-read-collaborative user-library-read";
 const PORT: u16 = 8765;
 const LOGIN_TIMEOUT: Duration = Duration::from_secs(180);
 
@@ -312,11 +312,57 @@ pub async fn tracks(session: &Session, id: &str) -> AppResult<Vec<Wanted>> {
     }
     Ok(result)
 }
+#[derive(Debug, Serialize)]
+pub struct LikedPage {
+    pub items: Vec<Wanted>,
+    pub total: u64,
+    pub next_offset: Option<usize>,
+}
+fn parse_liked(page: &Value, offset: usize) -> LikedPage {
+    LikedPage {
+        items: page["items"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(parse_item)
+            .collect(),
+        total: page["total"].as_u64().unwrap_or_default(),
+        next_offset: page["next"].as_str().map(|_| offset + 50),
+    }
+}
+pub async fn liked(session: &Session, offset: usize) -> AppResult<LikedPage> {
+    if offset > 100_000 {
+        return Err("Trop de titres Spotify.".into());
+    }
+    let page = get(
+        &http()?,
+        session,
+        &format!("/me/tracks?limit=50&offset={offset}"),
+    )
+    .await?;
+    Ok(parse_liked(&page, offset))
+}
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+    #[test]
+    fn saved_tracks_pagination_and_unavailable_items() {
+        let page = parse_liked(
+            &json!({"total":51,"next":"https://api.spotify.com/v1/me/tracks?offset=50","items":[{"track":{"name":"Original","artists":[{"name":"Studio"}],"duration_ms":1000}},{"track":null}]}),
+            0,
+        );
+        assert_eq!(page.items.len(), 1);
+        assert_eq!(page.total, 51);
+        assert_eq!(page.next_offset, Some(50));
+        assert_eq!(page.items[0].duration, Some(1.0));
+        assert!(page.items[0].path.is_none());
+        assert_eq!(
+            parse_liked(&json!({"next":null,"items":[]}), 50).next_offset,
+            None
+        );
+    }
     #[test]
     fn pkce_matches_rfc7636() {
         assert_eq!(

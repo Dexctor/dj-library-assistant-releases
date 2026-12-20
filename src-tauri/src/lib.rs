@@ -24,6 +24,8 @@ pub fn run() {
             commands::cancel_scan,
             commands::csv_preview,
             commands::import_playlist,
+            commands::save_wishlist,
+            commands::spotify_liked,
             commands::playlist_entries,
             commands::save_decision,
             commands::save_decisions,

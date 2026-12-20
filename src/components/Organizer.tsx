@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   FolderOutput,
   FolderOpen,
@@ -18,6 +18,7 @@ export function Organizer({
   initialPlaylist,
   onError,
   onDone,
+  embedded = false,
 }: {
   tracks: Track[];
   selected: Set<number>;
@@ -25,13 +26,29 @@ export function Organizer({
   initialPlaylist: number | null;
   onError: (e: unknown) => void;
   onDone: (message: string) => Promise<void>;
+  embedded?: boolean;
 }) {
   const [source, setSource] = useState(
     initialPlaylist ? String(initialPlaylist) : "selection",
   );
   const [mode, setMode] = useState("playlist");
   const [label, setLabel] = useState("Mon set");
-  const [destination, setDestination] = useState("");
+  const [destination, setDestination] = useState(() => {
+    try {
+      return localStorage.getItem("djla-export-destination") || "";
+    } catch {
+      return "";
+    }
+  });
+  useEffect(() => {
+    if (destination) {
+      try {
+        localStorage.setItem("djla-export-destination", destination);
+      } catch {
+        /* preference only */
+      }
+    }
+  }, [destination]);
   const [plan, setPlan] = useState<CopyPlan | null>(null);
   const [result, setResult] = useState("");
   const [busy, setBusy] = useState(false);
@@ -89,39 +106,50 @@ export function Organizer({
           <ShieldCheck size={14} /> Copie uniquement
         </span>
       </div>
-      <div className="organize-layout">
+      <div className="organize-layout" hidden={embedded && !!plan}>
         <section className="panel">
           <div className="panel-title">
             <FolderOutput size={18} />
             <h2>Préparer un export</h2>
           </div>
-          <label className="field">
-            Morceaux à organiser
-            <select value={source} onChange={(e) => setSource(e.target.value)}>
-              <option value="selection">
-                Sélection de la bibliothèque ({selected.size} fichier(s))
-              </option>
-              {playlists.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name} · morceaux présents et validés
-                </option>
-              ))}
-            </select>
-          </label>
+          {!embedded && (
+            <>
+              {" "}
+              <label className="field">
+                Morceaux à organiser
+                <select
+                  value={source}
+                  onChange={(e) => setSource(e.target.value)}
+                >
+                  <option value="selection">
+                    Sélection de la bibliothèque ({selected.size} fichier(s))
+                  </option>
+                  {playlists.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} · morceaux présents et validés
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </>
+          )}{" "}
           {source === "selection" && (
             <label className="field">
               Nom de l’export
               <input value={label} onChange={(e) => setLabel(e.target.value)} />
             </label>
           )}
-          <label className="field">
-            Organisation des dossiers
-            <select value={mode} onChange={(e) => setMode(e.target.value)}>
-              <option value="playlist">Par playlist / sélection</option>
-              <option value="artist">Par artiste</option>
-              <option value="genre">Par genre</option>
-            </select>
-          </label>
+          <details className="advanced-options">
+            <summary>Options d’organisation</summary>{" "}
+            <label className="field">
+              Organisation des dossiers
+              <select value={mode} onChange={(e) => setMode(e.target.value)}>
+                <option value="playlist">Par playlist / sélection</option>
+                <option value="artist">Par artiste</option>
+                <option value="genre">Par genre</option>
+              </select>
+            </label>
+          </details>{" "}
           <div className="field">
             <span>Dossier de destination</span>
             <Button
@@ -194,6 +222,7 @@ export function Organizer({
       )}
       {plan && (
         <Dialog
+          inline={embedded}
           wide
           title="Vérifier avant de copier"
           onClose={() => !busy && setPlan(null)}
